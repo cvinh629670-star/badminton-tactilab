@@ -1,0 +1,3231 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cầu Lông TactiLab — Mô Phỏng & Phân Tích Chiến Thuật</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+      user-select: none;
+    }
+    .font-serif-title {
+      font-family: 'Times New Roman', Times, Georgia, serif;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Custom thin scrollbar for compact inner containers */
+    .thin-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.35);
+      border-radius: 999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(56, 189, 248, 0.65);
+    }
+  </style>
+</head>
+<body class="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden flex flex-col bg-[#090d16] text-slate-100">
+
+  <!-- ===================================================================== -->
+  <!-- TOP NAVIGATION BAR (COMPACT 44PX HEIGHT)                              -->
+  <!-- ===================================================================== -->
+  <header class="h-11 shrink-0 bg-[#111827] border-b border-[#1f2937] px-3 flex items-center justify-between gap-2 z-20">
+    <!-- Brand -->
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#38bdf8] to-emerald-500 flex items-center justify-center shadow shrink-0">
+        <svg class="w-4 h-4 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M12 2L15 8L21 9L16.5 14L17.5 20L12 17L6.5 20L7.5 14L3 9L9 8L12 2Z" />
+        </svg>
+      </div>
+      <span class="font-serif-title font-bold text-base tracking-tight text-amber-50 truncate">
+        Cầu Lông <span class="text-[#38bdf8]">TactiLab</span>
+      </span>
+    </div>
+
+    <!-- 3-Step Workflow Indicator -->
+    <nav class="hidden sm:flex items-center gap-1 bg-[#090d16] p-1 rounded-xl border border-[#1f2937]">
+      <button id="nav-step-1" onclick="switchStep(1)" class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition bg-[#38bdf8] text-slate-950">
+        1. Quan sát
+      </button>
+      <span class="text-slate-600 text-xs">→</span>
+      <button id="nav-step-2" onclick="switchStep(2)" class="px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition text-slate-400 hover:text-white">
+        2. Chẩn đoán
+      </button>
+      <span class="text-slate-600 text-xs">→</span>
+      <button id="nav-step-3" onclick="switchStep(3)" class="px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition text-slate-400 hover:text-white">
+        3. Thực chiến 80/20
+      </button>
+    </nav>
+
+    <!-- Right Controls: Score + Custom Opponent + Randomize -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <div class="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-mono-tech font-bold">
+        Điểm: <span id="total-score">0</span>
+      </div>
+      <button onclick="openCustomModal()" class="px-2.5 py-1 rounded-lg bg-[#1f2937] hover:bg-slate-700 text-slate-200 text-[11px] font-semibold border border-slate-700 transition">
+        ✏️ Tự nhập
+      </button>
+      <button onclick="generateRandomOpponent()" class="px-2.5 py-1 rounded-lg bg-[#38bdf8] hover:bg-sky-300 text-slate-950 text-[11px] font-extrabold transition shadow">
+        🎲 Ngẫu nhiên
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN 3-COLUMN WORKSPACE (FITS 100DVH WITHOUT SCROLLING ON DESKTOP)    -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[275px_1fr_360px] gap-2 p-2 overflow-y-auto lg:overflow-hidden">
+
+    <!-- ------------------------------------------------------------------- -->
+    <!-- LEFT COLUMN: OPPONENT PROFILE + LEGENDS + 3-SHOT FEED               -->
+    <!-- ------------------------------------------------------------------- -->
+    <aside class="flex flex-col gap-2 h-full min-h-0 lg:overflow-hidden">
+      <!-- Compact Opponent Profile Card -->
+      <div class="bg-[#111827] border border-[#1f2937] rounded-xl p-2.5 shrink-0 flex flex-col gap-1.5">
+        <div class="flex items-center justify-between gap-1.5">
+          <div class="flex items-center gap-2 min-w-0">
+            <div id="opp-avatar-box" class="w-9 h-9 rounded-lg bg-[#e11d48]/20 border border-[#e11d48]/50 flex items-center justify-center text-base shrink-0">
+              🇨🇳
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1">
+                <h2 id="opp-name" class="font-serif-title text-sm font-bold text-amber-50 truncate">Lin Dan ("Super Dan")</h2>
+              </div>
+              <div class="flex items-center gap-1 mt-0.5">
+                <span id="opp-hand-badge" class="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-[#38bdf8] border border-slate-700">Tay trái</span>
+                <span id="opp-ovr-badge" class="text-[9.5px] font-mono-tech font-extrabold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">99 OVR</span>
+              </div>
+            </div>
+          </div>
+          <span id="profile-lock-badge" class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+            🔒 Chưa giải mã
+          </span>
+        </div>
+
+        <!-- 8 Legends & Pro Stars 1-Touch Quick Selector -->
+        <div class="bg-[#090d16] border border-[#1f2937] rounded-lg p-1.5">
+          <div class="flex items-center justify-between text-[9.5px] text-slate-400 mb-1 px-0.5">
+            <span class="font-bold text-amber-300/90">🏆 Danh thủ & VĐV lớn (1 chạm):</span>
+            <button onclick="generateRandomOpponent()" class="text-[#38bdf8] hover:underline font-semibold">Ngẫu nhiên</button>
+          </div>
+          <div id="legends-quick-grid" class="grid grid-cols-2 gap-1">
+            <!-- Populated dynamically by JS -->
+          </div>
+        </div>
+
+        <!-- 4 Horizontal Stat Bars -->
+        <div class="grid grid-cols-2 gap-x-2.5 gap-y-1 bg-[#090d16] p-1.5 rounded-lg border border-[#1f2937] text-[10px]">
+          <div>
+            <div class="flex justify-between text-slate-400 mb-0.5">
+              <span>Lực đập</span>
+              <span id="val-power" class="font-mono-tech font-bold text-rose-400">98</span>
+            </div>
+            <div class="h-1 bg-slate-800 rounded-full overflow-hidden">
+              <div id="bar-power" class="h-full bg-[#e11d48] rounded-full transition-all duration-300" style="width: 98%"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-400 mb-0.5">
+              <span>Tốc độ</span>
+              <span id="val-speed" class="font-mono-tech font-bold text-sky-400">97</span>
+            </div>
+            <div class="h-1 bg-slate-800 rounded-full overflow-hidden">
+              <div id="bar-speed" class="h-full bg-[#38bdf8] rounded-full transition-all duration-300" style="width: 97%"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-400 mb-0.5">
+              <span>Kỹ thuật lưới</span>
+              <span id="val-net" class="font-mono-tech font-bold text-emerald-400">96</span>
+            </div>
+            <div class="h-1 bg-slate-800 rounded-full overflow-hidden">
+              <div id="bar-net" class="h-full bg-emerald-400 rounded-full transition-all duration-300" style="width: 96%"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-400 mb-0.5">
+              <span>Thể lực</span>
+              <span id="val-stamina" class="font-mono-tech font-bold text-amber-400">98</span>
+            </div>
+            <div class="h-1 bg-slate-800 rounded-full overflow-hidden">
+              <div id="bar-stamina" class="h-full bg-amber-400 rounded-full transition-all duration-300" style="width: 98%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Unlocked Intel Box (Revealed in Step 3) -->
+        <div id="unlocked-intel-box" class="hidden bg-emerald-950/40 border border-emerald-500/30 rounded-lg p-1.5 text-[10px] space-y-0.5">
+          <div class="text-emerald-300 font-bold">🔓 Hồ sơ giải mã hoàn tất:</div>
+          <div class="text-slate-200 truncate">• Vũ khí: <span id="unlock-weapon" class="font-semibold text-amber-200"></span></div>
+          <div class="text-slate-200 truncate">• Điểm mạnh: <span id="unlock-strength" class="font-semibold text-rose-300"></span></div>
+          <div class="text-slate-200 truncate">• Điểm yếu: <span id="unlock-weakness" class="font-semibold text-amber-300"></span></div>
+        </div>
+      </div>
+
+      <!-- 3-Shot Feed Card -->
+      <div class="flex-1 min-h-[160px] lg:min-h-0 bg-[#111827] border border-[#1f2937] rounded-xl p-2 flex flex-col overflow-hidden">
+        <div class="flex items-center justify-between mb-1 shrink-0">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#38bdf8] animate-pulse"></span>
+            Nhật Ký 4 Nhịp Cầu
+          </span>
+          <span id="feed-rally-tag" class="text-[9.5px] font-mono-tech text-[#38bdf8] bg-[#38bdf8]/10 px-1.5 py-0.5 rounded">Cầu 1/10</span>
+        </div>
+
+        <div id="shot-feed-container" class="flex-1 min-h-0 flex flex-col justify-between gap-1 overflow-y-auto thin-scroll pr-0.5">
+          <!-- Populated dynamically with compact shot cards -->
+        </div>
+      </div>
+    </aside>
+
+    <!-- ------------------------------------------------------------------- -->
+    <!-- CENTER COLUMN: BWF BADMINTON COURT CANVAS + PLAYBACK CONTROLS       -->
+    <!-- ------------------------------------------------------------------- -->
+    <section class="flex flex-col gap-2 h-full min-h-[420px] lg:min-h-0 bg-[#111827] border border-[#1f2937] rounded-xl p-2 overflow-hidden">
+      <!-- Top Court Controls Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+        <!-- Speed Selector Pills -->
+        <div class="flex items-center gap-1 bg-[#090d16] p-1 rounded-lg border border-[#1f2937]">
+          <span class="text-[9.5px] text-slate-400 px-1 font-semibold">Tốc độ:</span>
+          <button id="spd-0.35" onclick="setPlaybackSpeed(0.35)" class="spd-btn px-1.5 py-0.5 rounded text-[9.5px] font-mono-tech font-bold text-slate-400 hover:text-white transition">0.35x</button>
+          <button id="spd-0.6" onclick="setPlaybackSpeed(0.6)" class="spd-btn px-1.5 py-0.5 rounded text-[9.5px] font-mono-tech font-bold bg-[#38bdf8] text-slate-950 transition">0.6x</button>
+          <button id="spd-1" onclick="setPlaybackSpeed(1.0)" class="spd-btn px-1.5 py-0.5 rounded text-[9.5px] font-mono-tech font-bold text-slate-400 hover:text-white transition">1.0x</button>
+          <button id="spd-1.5" onclick="setPlaybackSpeed(1.5)" class="spd-btn px-1.5 py-0.5 rounded text-[9.5px] font-mono-tech font-bold text-slate-400 hover:text-white transition">1.5x</button>
+        </div>
+
+        <!-- Visual Overlays Toggles -->
+        <div class="flex items-center gap-1">
+          <button id="btn-toggle-recovery" onclick="toggleRecoveryVectors()" class="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold transition">
+            🧭 Về tâm: Bật
+          </button>
+          <button id="btn-toggle-zones" onclick="toggleZoneLabels()" class="px-2 py-1 rounded-lg bg-[#090d16] text-slate-300 border border-[#1f2937] hover:border-slate-600 text-[10px] font-semibold transition">
+            🗺️ Nhãn góc: Bật
+          </button>
+          <button id="btn-toggle-audio" onclick="toggleAudio()" class="px-2 py-1 rounded-lg bg-[#090d16] text-slate-300 border border-[#1f2937] hover:border-slate-600 text-[10px] font-semibold transition">
+            🔊 Âm: Bật
+          </button>
+        </div>
+      </div>
+
+      <!-- Canvas Stage Wrapper (Auto-Resized via ResizeObserver) -->
+      <div id="court-wrapper" class="relative flex-1 min-h-0 w-full flex items-center justify-center bg-[#090d16] rounded-xl border border-[#1f2937] overflow-hidden">
+        <canvas id="badminton-court" class="block w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+
+        <!-- Live Shot Callout Pill Overlaid at Top of Court -->
+        <div id="live-callout-pill" class="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 max-w-[94%] bg-[#090d16]/90 backdrop-blur-md border border-slate-700/80 px-3 py-1 rounded-full shadow-lg flex items-center gap-2 text-[10.5px] z-10">
+          <span id="callout-hitter" class="font-extrabold text-[#38bdf8] shrink-0">Bạn</span>
+          <span id="callout-type" class="px-1.5 py-0.2 rounded font-mono-tech font-bold text-[9.5px] bg-sky-500/20 text-sky-300 shrink-0">PHÔNG CẦU</span>
+          <span id="callout-note" class="text-slate-200 truncate">Đang khởi động tình huống...</span>
+        </div>
+
+        <!-- 3D Camera Angle Presets & Orbit Hint Overlay -->
+        <div class="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-1.5 pointer-events-none z-10">
+          <div class="pointer-events-auto flex items-center gap-1 bg-[#090d16]/85 backdrop-blur-md p-1 rounded-lg border border-slate-700/80 shadow-lg">
+            <button id="cam-broadcast" onclick="setCameraPreset('broadcast')" class="cam-btn px-2 py-0.5 rounded text-[9.5px] font-bold bg-[#38bdf8] text-slate-950 transition">
+              🎥 Góc TV 3D
+            </button>
+            <button id="cam-top" onclick="setCameraPreset('top')" class="cam-btn px-2 py-0.5 rounded text-[9.5px] font-bold text-slate-300 hover:text-white transition">
+              🦅 Trên cao
+            </button>
+            <button id="cam-low" onclick="setCameraPreset('low')" class="cam-btn px-2 py-0.5 rounded text-[9.5px] font-bold text-slate-300 hover:text-white transition">
+              ⚡ Sát sân
+            </button>
+          </div>
+          <div class="hidden sm:flex items-center gap-1 bg-[#090d16]/80 backdrop-blur-md px-2 py-1 rounded-lg border border-slate-800 text-[9.5px] text-slate-300">
+            <span>🖱️ Kéo xoay 3D • Cuộn thu phóng</span>
+          </div>
+        </div>
+
+        <!-- Step 3 Execution Result Overlay Badge -->
+        <div id="execution-overlay-badge" class="hidden pointer-events-none absolute top-11 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-xl bg-emerald-500/95 text-slate-950 font-extrabold text-xs shadow-xl border border-emerald-200 z-10">
+          🏆 THỰC CHIẾN KHẮC CHẾ THÀNH CÔNG!
+        </div>
+      </div>
+
+      <!-- Bottom Rally Selector & Pause/Step Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+        <!-- Rally 1 / 10 / Play All -->
+        <div class="flex items-center gap-1 flex-wrap max-w-[520px]">
+          <div id="rally-selector" class="flex items-center gap-1 flex-wrap"></div>
+          <button id="btn-play-all" onclick="playAllRallies()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition">
+            ▶ Xem cả 10
+          </button>
+        </div>
+
+        <!-- Pause / Resume & Step Forward -->
+        <div class="flex items-center gap-1">
+          <button id="btn-pause-resume" onclick="togglePause()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1f2937] hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
+            ⏸ Tạm dừng
+          </button>
+          <button onclick="stepForwardOnce()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1f2937] hover:bg-slate-700 text-[#38bdf8] border border-slate-700 transition" title="Chạy từng nhịp một">
+            ⏭ Từng nhịp
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------------- -->
+    <!-- RIGHT COLUMN: 3-STEP TACTICAL ANALYSIS & EXECUTION PANEL            -->
+    <!-- ------------------------------------------------------------------- -->
+    <aside class="bg-[#111827] border border-[#1f2937] rounded-xl p-2.5 h-full min-h-0 flex flex-col overflow-hidden">
+
+      <!-- =============================================================== -->
+      <!-- STEP 1 VIEW: OBSERVATION GUIDE & SHOT COLOR LEGEND              -->
+      <!-- =============================================================== -->
+      <div id="view-step-1" class="h-full flex flex-col justify-between gap-2 overflow-hidden">
+        <div class="space-y-2 overflow-y-auto thin-scroll pr-0.5">
+          <div class="flex items-center justify-between border-b border-[#1f2937] pb-1.5">
+            <span class="font-serif-title text-sm font-bold text-amber-200 tracking-wide">Bước 1: Quan Sát Đường Cầu</span>
+            <span id="watched-status-pill" class="text-[10px] font-mono-tech bg-[#090d16] px-2 py-0.5 rounded border border-[#1f2937] text-amber-300">Đã xem: 1/10</span>
+          </div>
+
+          <!-- Handedness Tactical Clue -->
+          <div class="bg-[#090d16] border border-sky-500/30 rounded-xl p-2.5 text-[11px] leading-relaxed text-slate-300">
+            <div class="text-[#38bdf8] font-bold mb-0.5 flex items-center gap-1">
+              <span>🎾 Nhận diện tay thuận & góc sân:</span>
+            </div>
+            <p id="step1-hand-guide">
+              Đang tải thông tin tay thuận đối thủ...
+            </p>
+          </div>
+
+          <!-- 10 Tactical Lessons for Defensive Counter-Attack Play -->
+          <div class="bg-[#090d16] border border-emerald-500/30 rounded-xl p-2.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="text-[10.5px] font-bold text-emerald-300">🛡️ 10 Bài Học: Điều Cầu - Phòng Thủ - Phản Công</div>
+              <span id="lesson-progress" class="text-[9px] font-mono-tech text-slate-400">1/10</span>
+            </div>
+            <div id="tactical-lessons-grid" class="grid grid-cols-5 gap-1 mb-1.5"></div>
+            <div id="lesson-detail" class="bg-[#111827] border border-slate-700/80 rounded-lg p-2 text-[10px] leading-relaxed">
+              <div id="lesson-title" class="font-bold text-emerald-300 mb-0.5"></div>
+              <p id="lesson-focus" class="text-slate-200 mb-1"></p>
+              <div class="grid grid-cols-2 gap-1">
+                <div class="rounded border border-sky-500/20 bg-sky-500/5 p-1.5">
+                  <span class="font-bold text-sky-300">Ghi nhớ:</span>
+                  <span id="lesson-tip" class="text-slate-300"></span>
+                </div>
+                <div class="rounded border border-amber-500/20 bg-amber-500/5 p-1.5">
+                  <span class="font-bold text-amber-300">Luyện tập:</span>
+                  <span id="lesson-drill" class="text-slate-300"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Shot Trajectory Color Legend -->
+          <div class="bg-[#090d16] border border-[#1f2937] rounded-xl p-2.5">
+            <div class="text-[10.5px] font-bold text-slate-200 mb-1.5">🎨 Nhận biết 5 loại cú đánh trên sân:</div>
+            <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+              <div class="flex items-center gap-1.5 bg-[#111827] px-2 py-1 rounded border border-slate-800">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#f43f5e] shrink-0"></span>
+                <span class="text-rose-300 font-semibold">Đập cầu (Smash)</span>
+              </div>
+              <div class="flex items-center gap-1.5 bg-[#111827] px-2 py-1 rounded border border-slate-800">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#34d399] shrink-0"></span>
+                <span class="text-emerald-300 font-semibold">Chặt / Bỏ nhỏ</span>
+              </div>
+              <div class="flex items-center gap-1.5 bg-[#111827] px-2 py-1 rounded border border-slate-800">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#38bdf8] shrink-0"></span>
+                <span class="text-sky-300 font-semibold">Phông cầu (Clear)</span>
+              </div>
+              <div class="flex items-center gap-1.5 bg-[#111827] px-2 py-1 rounded border border-slate-800">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#fbbf24] shrink-0"></span>
+                <span class="text-amber-300 font-semibold">Gài lưới (Net)</span>
+              </div>
+              <div class="col-span-2 flex items-center gap-1.5 bg-[#111827] px-2 py-1 rounded border border-slate-800">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#a78bfa] shrink-0"></span>
+                <span class="text-violet-300 font-semibold">Phản tạt ngang tầm (Drive)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Footwork & Recovery Guide -->
+          <div class="bg-[#090d16] border border-[#1f2937] rounded-xl p-2.5 text-[10.5px] space-y-1 text-slate-300">
+            <div class="font-bold text-emerald-300">🧭 Quy tắc về tâm chiến thuật (Footwork):</div>
+            <p>• <strong class="text-white">Pha 1-3:</strong> Nhận diện vũ khí, điểm yếu và nhịp độ chủ đạo.</p>
+            <p>• <strong class="text-white">Pha 4-10:</strong> Quan sát lối điều cầu, xử lý lưới, ép thân và thời điểm phản công.</p>
+          </div>
+        </div>
+
+        <button onclick="switchStep(2)" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#38bdf8] to-emerald-400 hover:opacity-95 text-slate-950 font-extrabold text-xs shadow-lg transition shrink-0">
+          Sang Bước 2: Chẩn Đoán & Khắc Chế →
+        </button>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- STEP 2 VIEW: COMPACT PILL GRID DIAGNOSIS (FITS 100% HEIGHT)     -->
+      <!-- =============================================================== -->
+      <div id="view-step-2" class="hidden h-full flex flex-col justify-between gap-1.5 overflow-hidden">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-[#1f2937] pb-1 shrink-0">
+          <span class="font-serif-title text-sm font-bold text-amber-200 tracking-wide">Bước 2: Chẩn Đoán & Khắc Chế</span>
+          <button onclick="switchStep(1)" class="text-[10px] text-slate-400 hover:text-white underline">← Xem lại gợi ý</button>
+        </div>
+
+        <!-- 4 Compact Selection Groups -->
+        <div class="flex-1 min-h-0 flex flex-col justify-between gap-1.5 overflow-y-auto thin-scroll pr-0.5">
+          <!-- Group 1: Playstyle -->
+          <div class="bg-[#090d16] border border-[#1f2937] rounded-lg p-1.5">
+            <div class="text-[10px] font-bold text-sky-300 mb-1">1. Lối chơi chủ đạo của đối thủ?</div>
+            <div id="grid-playstyle" class="grid grid-cols-2 gap-1"></div>
+          </div>
+
+          <!-- Group 2: Strength -->
+          <div class="bg-[#090d16] border border-[#1f2937] rounded-lg p-1.5">
+            <div class="text-[10px] font-bold text-rose-300 mb-1">2. Điểm mạnh / Vũ khí nguy hiểm nhất?</div>
+            <div id="grid-strength" class="grid grid-cols-2 gap-1"></div>
+          </div>
+
+          <!-- Group 3: Weakness -->
+          <div class="bg-[#090d16] border border-[#1f2937] rounded-lg p-1.5">
+            <div class="text-[10px] font-bold text-amber-300 mb-1">3. Điểm yếu chí mạng (xem Cầu 2)?</div>
+            <div id="grid-weakness" class="grid grid-cols-2 gap-1"></div>
+          </div>
+
+          <!-- Group 4: Counter Strategy -->
+          <div class="bg-[#090d16] border border-[#1f2937] rounded-lg p-1.5">
+            <div class="text-[10px] font-bold text-emerald-300 mb-1">4. Chiến thuật khắc chế tối ưu?</div>
+            <div id="grid-counter" class="grid grid-cols-2 gap-1"></div>
+          </div>
+        </div>
+
+        <!-- Validation Message Box (Replaces alert) -->
+        <div id="step2-warning" class="hidden px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-200 text-[10px] font-semibold text-center shrink-0">
+          ⚠️ Vui lòng chọn đủ cả 4 mục chẩn đoán trước khi thực chiến!
+        </div>
+
+        <!-- Submit Button -->
+        <button onclick="submitTacticalDiagnosis()" class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-400 to-[#38bdf8] hover:opacity-95 text-slate-950 font-extrabold text-xs shadow-lg transition shrink-0">
+          ⚡ Chạy Mô Phỏng Thực Chiến
+        </button>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- STEP 3 VIEW: EXECUTION RESULT & PARETO 80/20 BREAKDOWN          -->
+      <!-- =============================================================== -->
+      <div id="view-step-3" class="hidden h-full flex flex-col justify-between gap-1.5 overflow-hidden">
+        <div class="flex-1 min-h-0 flex flex-col gap-1.5 overflow-y-auto thin-scroll pr-0.5">
+          <!-- Result Banner -->
+          <div id="result-banner-card" class="rounded-xl p-2.5 border flex items-center justify-between shrink-0">
+            <div>
+              <span id="result-badge" class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded">KẾT QUẢ</span>
+              <h3 id="result-heading" class="font-serif-title text-base font-bold mt-0.5">Khắc Chế Thành Công!</h3>
+            </div>
+            <div class="text-right font-mono-tech">
+              <div id="result-accuracy" class="text-lg font-extrabold text-emerald-300">4/4</div>
+              <div id="result-score-delta" class="text-[10px] text-slate-300">+100 điểm</div>
+            </div>
+          </div>
+
+          <!-- 4-Item Breakdown Scorecard -->
+          <div id="breakdown-list" class="space-y-1 text-[10px]">
+            <!-- Populated dynamically -->
+          </div>
+
+          <!-- Pareto 80/20 Analysis Card -->
+          <div class="bg-[#090d16] border border-amber-500/30 rounded-xl p-2.5 text-[10.5px] leading-relaxed">
+            <div class="font-bold text-amber-300 mb-0.5 flex items-center justify-between">
+              <span>📊 Phân Tích Chiến Thuật Pareto 80/20</span>
+              <button onclick="replayWinRally()" class="text-[9.5px] text-[#38bdf8] hover:underline font-semibold">▶ Xem lại pha cầu</button>
+            </div>
+            <p id="pareto-text" class="text-slate-200"></p>
+          </div>
+        </div>
+
+        <!-- Bottom Action Row -->
+        <div class="grid grid-cols-2 gap-1.5 shrink-0 pt-0.5">
+          <button onclick="switchStep(2)" class="py-2 px-2.5 rounded-xl bg-[#1f2937] hover:bg-slate-700 text-slate-200 font-bold text-[11px] transition">
+            ↩️ Chỉnh lại bài
+          </button>
+          <button onclick="selectNextLegendOrRandom()" class="py-2 px-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] shadow transition">
+            🏆 Danh thủ tiếp theo
+          </button>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- CUSTOM OPPONENT MODAL (NO ALERT/CONFIRM)                              -->
+  <!-- ===================================================================== -->
+  <div id="custom-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#111827] border border-slate-700 rounded-2xl max-w-md w-full p-4 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h3 class="font-serif-title text-base font-bold text-amber-200">✏️ Tạo Hồ Sơ Đối Thủ Thực Tế</h3>
+        <button onclick="closeCustomModal()" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-0.5 rounded bg-slate-800">✕</button>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Tên đối thủ:</label>
+          <input id="custom-name-input" type="text" placeholder="Ví dụ: Anh Hùng (CLB Quận 7)" class="w-full px-3 py-1.5 rounded-lg bg-[#090d16] border border-slate-700 text-white focus:outline-none focus:border-[#38bdf8]" />
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Tay cầm vợt:</label>
+          <select id="custom-hand-select" class="w-full px-3 py-1.5 rounded-lg bg-[#090d16] border border-slate-700 text-white focus:outline-none focus:border-[#38bdf8]">
+            <option value="right">Tay phải (Right-handed)</option>
+            <option value="left">Tay trái (Left-handed)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Lối chơi chủ đạo:</label>
+          <select id="custom-playstyle-select" class="w-full px-3 py-1.5 rounded-lg bg-[#090d16] border border-slate-700 text-white focus:outline-none focus:border-[#38bdf8]"></select>
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Điểm mạnh nổi bật:</label>
+          <select id="custom-strength-select" class="w-full px-3 py-1.5 rounded-lg bg-[#090d16] border border-slate-700 text-white focus:outline-none focus:border-[#38bdf8]"></select>
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Điểm yếu cần khai thác:</label>
+          <select id="custom-weakness-select" class="w-full px-3 py-1.5 rounded-lg bg-[#090d16] border border-slate-700 text-white focus:outline-none focus:border-[#38bdf8]"></select>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+        <button onclick="closeCustomModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Hủy</button>
+        <button onclick="saveCustomOpponent()" class="px-4 py-1.5 rounded-lg bg-[#38bdf8] hover:bg-sky-300 text-slate-950 text-xs font-extrabold">Tạo & Luyện Tập</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC & BWF COURT SIMULATION ENGINE                       -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. TACTICAL DATA DEFINITIONS & 8 WORLD BADMINTON LEGENDS
+    // =========================================================================
+    const OPPONENT_POOL = [
+      'Minh "Búa Tạ"', 'Hoàng "Ảo Thuật"', 'Tuấn "Máy Bền"', 'Khánh "Tia Chớp"',
+      'Duy "Sát Thủ Lưới"', 'Nam "Lá Chắn"', 'Hải "Gió Lốc"', 'Long "Pháo Thủ"',
+      'Phúc "Mắt Diều Hâu"', 'Đạt "Cơn Lốc Trái"',
+      'Đối Thủ Vô Danh 01', 'Đối Thủ Vô Danh 02', 'Đối Thủ Vô Danh 03',
+      'Đối Thủ Vô Danh 04', 'Đối Thủ Vô Danh 05', 'Đối Thủ Vô Danh 06',
+      'Đối Thủ Vô Danh 07', 'Đối Thủ Vô Danh 08', 'Đối Thủ Vô Danh 09',
+      'Đối Thủ Vô Danh 10'
+    ];
+
+    const PLAYSTYLES = [
+      { id: 'attack', name: 'Tấn công áp đặt' },
+      { id: 'stamina', name: 'Bền bỉ & Điều cầu' },
+      { id: 'netdrive', name: 'Lưới & Đánh lừa' },
+      { id: 'counter', name: 'Phòng thủ phản công' }
+    ];
+
+    const STRENGTHS = [
+      { id: 'ath_smash', name: 'Đập cầu uy lực & bọc đầu đập chéo' },
+      { id: 'line_smash', name: 'Bộ pháp tia chớp & đập dọc biên' },
+      { id: 'high_smash', name: 'Đập cầu điểm tiếp xúc siêu cao (1m94)' },
+      { id: 'net_defense', name: 'Phòng thủ lì lợm & bỏ nhỏ chém xoáy' },
+      { id: 'deception_bh', name: 'Giấu cổ tay lưới & đập trái tay' },
+      { id: 'all_court', name: 'Bộ pháp toàn sân & thể lực vô tận' }
+    ];
+
+    const WEAKNESSES = [
+      {
+        id: 'fh_deep_passive',
+        name: 'Phòng thủ bị động góc thuận tay sâu',
+        counter: 'Chặt cầu & Bỏ nhỏ ép 4 góc',
+        wrongCounters: [
+          'Phông cầu bổng nửa sân dụ đối thủ bật nhảy đập',
+          'Đôi công đập cầu thẳng vào giữa sân đọ sức mạnh',
+          'Chỉ đánh một nhịp cố định vào góc trái tay'
+        ],
+        pareto: 'Nguyên lý Pareto 80/20: Chỉ cần 20% nhịp chặt cầu sát lưới kết hợp đẩy sâu góc thuận tay sẽ phá vỡ thế bọc đầu sở trường, triệt tiêu 80% uy lực tấn công của đối thủ.'
+      },
+      {
+        id: 'net_lock_tempo',
+        name: 'Dễ hụt nhịp khi bị gài lưới sát & khóa trung lộ',
+        counter: 'Gài lưới & Phản tạt ngang tầm',
+        wrongCounters: [
+          'Phông cầu cao bổng cho đối thủ bật nhảy đập dọc biên',
+          'Chủ động đánh cầu lỏng cao ngang vai đối thủ',
+          'Lùi sâu cuối sân phòng ngự thụ động chờ đối thủ đập'
+        ],
+        pareto: 'Nguyên lý Pareto 80/20: 20% cú gài lưới sát băng trắng kèm phản tạt ngang tầm khóa chặt bước chạy đà tia chớp, vô hiệu hóa 80% các pha nhảy đập dọc biên.'
+      },
+      {
+        id: 'body_bh_pivot',
+        name: 'Xoay trở trọng tâm chậm khi đánh vào thân & sâu trái tay',
+        counter: 'Ép sâu góc trái tay & Đánh vào thân',
+        wrongCounters: [
+          'Phông cầu cao bổng sang góc thuận tay cho đối thủ vung tay dài',
+          'Bỏ nhỏ cao trước mặt tạo góc cắm thuận lợi',
+          'Đánh mở rộng ra sát biên thuận tay xa người đối thủ'
+        ],
+        pareto: 'Nguyên lý Pareto 80/20: Sải tay dài cần không gian vung vợt. 20% pha đẩy sâu góc trái tay và đập/tạt thẳng vào hông cầm vợt làm kẹt hoàn toàn 80% đòn đập cắm.'
+      },
+      {
+        id: 'lack_one_shot_kill',
+        name: 'Thiếu cú dứt điểm 1 chạm khi bị ép tốc độ phản tạt',
+        counter: 'Tăng tốc phản tạt & Đập dồn liên hoàn',
+        wrongCounters: [
+          'Kiên nhẫn điều cầu chậm rãi 10-12 nhịp đọ độ bền',
+          'Bỏ nhỏ hiền lành tạo điều kiện cho đối thủ chém xoáy lưới',
+          'Phông cầu bổng liên tục để đối thủ kiểm soát nhịp độ'
+        ],
+        pareto: 'Nguyên lý Pareto 80/20: Không đấu sức bền với bậc thầy điều cầu. 20% chủ động đẩy cao tốc độ phản tạt và đập bồi liên hoàn phá vỡ 80% thế trận phòng thủ tường đồng.'
+      },
+      {
+        id: 'stamina_drop',
+        name: 'Thể lực & tốc độ lùi suy giảm khi kéo dài cầu bền',
+        counter: 'Cầu bền 4 góc vắt kiệt thể lực',
+        wrongCounters: [
+          'Đấu gài lưới cận chiến ngay sát băng trắng 4-5 nhịp',
+          'Kết thúc pha cầu vội vàng trong 2 nhịp đầu',
+          'Bung cầu non nửa sân cho đối thủ trổ tài giấu cổ tay'
+        ],
+        pareto: 'Nguyên lý Pareto 80/20: Tránh cạm bẫy trên lưới. 20% kiên trì điều cầu sâu 4 góc vắt kiệt pin thể lực sẽ làm giảm 80% độ hiểm hóc của những pha giấu cổ tay và backhand smash.'
+      },
+      {
+        id: 'low_net_impatient',
+        name: 'Phòng thủ cầu thấp & gài lưới dễ mất kiên nhẫn',
+        counter: 'Gài lưới & Phản tạt ngang tầm',
+        wrongCounters: [
+          'Phông cầu bổng liên tục cho đối thủ bật nhảy đập sấm sét',
+          'Đứng yên giữa sân đỡ cầu bổng lên cao',
+          'Chủ động mở góc rộng cho đối thủ phản công trái tay'
+        ],
+        pareto: 'Nguyên lý Pareto 80/20: 20% cú gài lưới tầm thấp và phản tạt ngang buộc đối thủ phải khom người phòng ngự, kích hoạt tâm lý nóng vội gây ra 80% lỗi tự đánh hỏng.'
+      }
+    ];
+
+    const TACTICAL_LESSONS = [
+      {
+        title: 'Thế trận vàng: về tâm trước khi xem cầu',
+        focus: 'Luôn hoàn tất split-step ngay khi đối thủ nâng vợt. Sau cú đánh, lướt về tâm sẵn sàng di chuyển đến 4 góc thay vì đứng đợi tại điểm vừa đánh.',
+        tip: 'Mắt nhìn cổ tay đối thủ, không nhìn bóng rơi.',
+        drill: 'Phối hợp cầu lưới 5 nhịp rồi di chuyển về tâm trong mỗi lần.'
+      },
+      {
+        title: 'Điều cầu sâu hai góc, không đánh trúng biên',
+        focus: 'Khi chưa có cơ hội dứt điểm, phông cao sang hai góc cuối sân xen kẽ để kéo đối thủ ra xa nhau.',
+        tip: 'Cầu sâu vào thân hoặc về góc trái tay mới tạo áp lực.',
+        drill: 'Xuyên 10 cầu vào cuối sân trái-phải, giới hạn tối đa 1m vào trong.'
+      },
+      {
+        title: 'Kiểm soát lưới bằng cầu thấp và chạm rổ',
+        focus: 'Ưu tiên gài lưới sát dây, chặt cầu cắt xuống sát lưới và tránh đưa cầu gió cao ở nửa sân.',
+        tip: 'Đẩy cổ tay ở điểm tiếp xúc cao, quét qua thấp.',
+        drill: 'Làm 20 cầu gài lưới liên tục, thay đổi trái-phải đều.'
+      },
+      {
+        title: 'Không cứu cầu bằng cầu dễ bị smash',
+        focus: 'Khi bị ép bổng, chọn lift sâu hoặc clear sang góc thay vì ném cầu nửa sân. Mất điểm có thể chấp nhận; đánh dễ bị đá lại không nên.',
+        tip: 'Cầu phòng thủ phải cao và sâu, bứt ra khỏi giữa sân.',
+        drill: 'Tập lift từ góc trước lên cuối sân đối diện 15 lần.'
+      },
+      {
+        title: 'Chặn cầu ném nửa sân từ giao tuyến',
+        focus: 'Khi đối thủ tung cầu nửa sân, đẩy block ra vị trí đối diện đường cầm vợt hoặc phản tạt ngang tầm để phá nhịp.',
+        tip: 'Giữ cổ tay mềm; đánh trả bằng lực đối phương.',
+        drill: 'Một người ném 10 cầu nửa sân, người kia block sang hai góc.'
+      },
+      {
+        title: 'Chờ tình huống, không tự mở trước',
+        focus: 'Phòng thủ phản công cần 1-3 nhịp điều cầu để tạo lỗ hổng. Không smash ngay nếu chân đối thủ chưa mất vị trí.',
+        tip: 'Chờ cầu rơi chậm hoặc đối thủ bỏ tay → mới dứt điểm.',
+        drill: 'Từ rally 6 nhịp, chỉ được smash khi thấy cú trả chạm nửa sân.'
+      },
+      {
+        title: 'Đánh phá khung sườn và hông cầm vợt',
+        focus: 'Dùng phản tạt hoặc bỏ nhỏ ép vào đường trái tay và thân đối thủ để làm họ xoay chậm.',
+        tip: 'Thân người là điểm tác động, không chỉ là biên sân.',
+        drill: 'Luân phiên 3 cầu: trái tay sâu - thân - bỏ nhỏ ngược tay.'
+      },
+      {
+        title: 'Phản công đổi nhịp: nhanh -> chậm -> nhanh',
+        focus: 'Sau chuỗi cầu phòng thủ chậm, đột ngột đưa một cú drive ngang hoặc bỏ nhỏ để đối thủ mất trụ.',
+        tip: 'Giấu mục tiêu đến thời điểm tiếp xúc cuối cùng.',
+        drill: 'Tập chuỗi clear - clear - net - drive với cùng tư thế.'
+      },
+      {
+        title: 'Cấu trúc trao đổi 3 loại cầu',
+        focus: 'Mỗi chuỗi cầu nên có 3 mục tiêu: kéo sâu, hút chân lưới, sau đó phản công khi đối thủ lùi chậm.',
+        tip: 'Đừng lặp lại một loại cầu liên tiếp quá 2 lần.',
+        drill: 'Tạo chuỗi clear-lift-drop hoặc net-block-smash 10 lần.'
+      },
+      {
+        title: 'Chỉ dứt điểm khi bóng đứng cao và chân đã tới',
+        focus: 'Không bay người smash với cơ thể mất thăng bằng. Nếu cầu thấp, tiếp tục điều cầu; nếu điểm tiếp xúc cao, cắm góc hoặc dọc biên.',
+        tip: 'Smash 70-85% với độ chính xác, không cố 100% mỗi cú.',
+        drill: '10 cú smash chỉ đạt 70% lực: ưu tiên rơi đúng góc, sau đó mới tăng tốc.'
+      }
+    ];
+
+    const LEGEND_PLAYERS = [
+      {
+        id: 'lindan',
+        shortName: 'Lin Dan',
+        name: 'Lin Dan ("Super Dan")',
+        flag: '🇨🇳',
+        hand: 'left',
+        ovr: 99,
+        playstyleId: 'attack',
+        strengthId: 'ath_smash',
+        weaknessId: 'fh_deep_passive',
+        weapon: 'Bọc đầu đập chéo sân & Vồ lưới áp sát',
+        power: 98, speed: 97, net: 96, stamina: 98,
+        paretoCustom: 'Lin Dan (tay trái) cực mạnh khi bọc đầu đập chéo từ góc trái sân. Dùng 20% nhịp chặt cầu & bỏ nhỏ kéo giãn 4 góc ép sâu góc thuận tay (bên phải) sẽ triệt tiêu 80% uy lực tấn công của "Super Dan".'
+      },
+      {
+        id: 'lcw',
+        shortName: 'Lee Chong Wei',
+        name: 'Lee Chong Wei ("Độc Cô Cầu Bại")',
+        flag: '🇲🇾',
+        hand: 'right',
+        ovr: 98,
+        playstyleId: 'attack',
+        strengthId: 'line_smash',
+        weaknessId: 'net_lock_tempo',
+        weapon: 'Nhảy đập dọc biên & Phản tạt tốc độ cao',
+        power: 96, speed: 99, net: 96, stamina: 97,
+        paretoCustom: 'Lee Chong Wei sở hữu bộ pháp tia chớp và cú nhảy đập dọc biên sấm sét. Chỉ cần 20% cú gài lưới sát và phản tạt ngang tầm khóa trung lộ sẽ ngắt 80% đà bật nhảy của anh.'
+      },
+      {
+        id: 'axelsen',
+        shortName: 'V. Axelsen',
+        name: 'Viktor Axelsen ("Đại Đế Đan Mạch")',
+        flag: '🇩🇰',
+        hand: 'right',
+        ovr: 97,
+        playstyleId: 'attack',
+        strengthId: 'high_smash',
+        weaknessId: 'body_bh_pivot',
+        weapon: 'Đập cắm góc chữ A & Bọc lưới sải tay dài',
+        power: 99, speed: 92, net: 94, stamina: 96,
+        paretoCustom: 'Với chiều cao 1m94, Axelsen đập cắm góc chữ A không thể cản phá nếu có không gian. 20% pha ép sâu góc trái tay và đánh thẳng vào thân người sẽ làm kẹt 80% sải tay dài của anh.'
+      },
+      {
+        id: 'momota',
+        shortName: 'K. Momota',
+        name: 'Kento Momota ("Bậc Thầy Kiểm Soát")',
+        flag: '🇯🇵',
+        hand: 'left',
+        ovr: 96,
+        playstyleId: 'stamina',
+        strengthId: 'net_defense',
+        weaknessId: 'lack_one_shot_kill',
+        weapon: 'Phòng thủ tường đồng & Điều cầu 4 góc chuẩn xác',
+        power: 88, speed: 96, net: 99, stamina: 98,
+        paretoCustom: 'Momota (tay trái) điều cầu 4 góc và chém xoáy lưới cực kỳ chính xác. Thay vì đọ độ bền, 20% chủ động tăng tốc phản tạt và đập dồn liên hoàn sẽ xuyên thủng 80% bức tường phòng thủ của anh.'
+      },
+      {
+        id: 'taufik',
+        shortName: 'Taufik Hidayat',
+        name: 'Taufik Hidayat ("Hoàng Tử Trái Tay")',
+        flag: '🇮🇩',
+        hand: 'right',
+        ovr: 96,
+        playstyleId: 'netdrive',
+        strengthId: 'deception_bh',
+        weaknessId: 'stamina_drop',
+        weapon: 'Bỏ nhỏ lăn lưới & Backhand Smash uy lực',
+        power: 95, speed: 93, net: 99, stamina: 88,
+        paretoCustom: 'Taufik bậc thầy giấu cổ tay trên lưới và sở hữu cú Backhand Smash huyền thoại. 20% kiên nhẫn đánh cầu bền 4 góc vắt kiệt thể lực sẽ làm giảm 80% độ sát thương của các pha xử lý ngẫu hứng.'
+      },
+      {
+        id: 'lzj',
+        shortName: 'Lee Zii Jia',
+        name: 'Lee Zii Jia ("Pháo Hạng Nặng")',
+        flag: '🇲🇾',
+        hand: 'right',
+        ovr: 94,
+        playstyleId: 'attack',
+        strengthId: 'line_smash',
+        weaknessId: 'low_net_impatient',
+        weapon: 'Bật nhảy đập sấm sét & Trái tay chéo sân bất ngờ',
+        power: 98, speed: 94, net: 89, stamina: 91,
+        paretoCustom: 'Lee Zii Jia có những cú nhảy đập và trái tay phản công bùng nổ nhưng dễ mất kiên nhẫn khi cầu thấp. 20% gài lưới sát và phản tạt ngang tầm sẽ dẫn tới 80% lỗi tự đánh hỏng của anh.'
+      },
+      {
+        id: 'ansy',
+        shortName: 'An Se-young',
+        name: 'An Se-young ("Nữ Hoàng Bền Bỉ")',
+        flag: '🇰🇷',
+        hand: 'right',
+        ovr: 97,
+        playstyleId: 'stamina',
+        strengthId: 'all_court',
+        weaknessId: 'fh_deep_passive',
+        weapon: 'Cầu bền bào mòn & Phòng thủ không tưởng',
+        power: 89, speed: 98, net: 96, stamina: 99,
+        paretoCustom: 'An Se-young sở hữu thể lực vô tận và bộ pháp cứu cầu mọi góc sân. 20% biến hóa nhịp chặt cầu & bỏ nhỏ kéo chéo 4 góc liên tục vào góc thuận tay sâu sẽ phá vỡ 80% nhịp phòng thủ kiên cố.'
+      },
+      {
+        id: 'tienminh',
+        shortName: 'N. Tiến Minh',
+        name: 'Nguyễn Tiến Minh ("Tượng Đài Việt Nam")',
+        flag: '🇻🇳',
+        hand: 'right',
+        ovr: 93,
+        playstyleId: 'stamina',
+        strengthId: 'net_defense',
+        weaknessId: 'body_bh_pivot',
+        weapon: 'Phòng thủ ngoan cường & Phông sâu bào thể lực',
+        power: 87, speed: 94, net: 92, stamina: 97,
+        paretoCustom: 'Nguyễn Tiến Minh nổi tiếng với ý chí đeo bám lì lợm và phông cầu bền bỉ. 20% pha ép sâu góc trái tay kết hợp đánh thẳng vào thân người sẽ khóa chặt 80% khả năng xoay trở phản công của anh.'
+      }
+    ];
+
+    const SHOT_META = {
+      smash: { label: 'Đập cầu', color: '#f43f5e', baseDur: 0.78 },
+      drop:  { label: 'Chặt / Bỏ nhỏ', color: '#34d399', baseDur: 1.15 },
+      clear: { label: 'Phông cầu', color: '#38bdf8', baseDur: 1.45 },
+      net:   { label: 'Gài lưới', color: '#fbbf24', baseDur: 1.05 },
+      drive: { label: 'Phản tạt', color: '#a78bfa', baseDur: 0.88 }
+    };
+
+    // Normalized Court Positions (x: 0..1 left-to-right, y: 0..1 top-to-bottom)
+    // Top half (y < 0.5) = Opponent; Bottom half (y > 0.5) = You
+    const COURT_POINTS = {
+      opp_top_left:   { x: 0.22, y: 0.13 },
+      opp_top_center: { x: 0.50, y: 0.13 },
+      opp_top_right:  { x: 0.78, y: 0.13 },
+      opp_mid_left:   { x: 0.23, y: 0.27 },
+      opp_mid_center: { x: 0.50, y: 0.26 },
+      opp_mid_right:  { x: 0.77, y: 0.27 },
+      opp_net_left:   { x: 0.25, y: 0.41 },
+      opp_net_center: { x: 0.50, y: 0.40 },
+      opp_net_right:  { x: 0.75, y: 0.41 },
+
+      you_net_left:   { x: 0.25, y: 0.59 },
+      you_net_center: { x: 0.50, y: 0.60 },
+      you_net_right:  { x: 0.75, y: 0.59 },
+      you_mid_left:   { x: 0.23, y: 0.73 },
+      you_mid_center: { x: 0.50, y: 0.74 },
+      you_mid_right:  { x: 0.77, y: 0.73 },
+      you_bot_left:   { x: 0.22, y: 0.87 },
+      you_bot_center: { x: 0.50, y: 0.87 },
+      you_bot_right:  { x: 0.78, y: 0.87 }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION & SIMULATION STATE
+    // =========================================================================
+    const state = {
+      opponent: null,
+      rallies: [],
+      winRally: null,
+      activeRallyIndex: 0, // 0-9 are observation rallies; 10 is the win rally
+      activeStepIdx: 0,
+      phase: 'flight', // 'flight' | 'recover_pause' | 'idle'
+      phaseElapsed: 0,
+      playbackSpeed: 0.6,
+      isPaused: false,
+      stepOnceMode: false,
+      playAllQueue: false,
+      watchedSet: new Set([0]),
+      showZoneLabels: true,
+      showRecoveryVectors: true,
+      audioEnabled: true,
+      activeLessonIndex: 0,
+      score: 0,
+      selections: {
+        playstyle: null,
+        strength: null,
+        weakness: null,
+        counter: null
+      },
+      // Live Player Avatars & Footwork Trails
+      youPos: { x: 0.50, y: 0.74 },
+      youStartPos: { x: 0.50, y: 0.74 },
+      youTarget: { x: 0.50, y: 0.74 },
+      youSpeedNorm: 0,
+      youActionTag: 'Sẵn sàng',
+      youTrail: [],
+
+      oppPos: { x: 0.50, y: 0.25 },
+      oppStartPos: { x: 0.50, y: 0.25 },
+      oppTarget: { x: 0.50, y: 0.25 },
+      oppSpeedNorm: 0,
+      oppActionTag: 'Sẵn sàng',
+      oppTrail: [],
+
+      shuttlePos: { x: 0.50, y: 0.74, z: 0 },
+      shuttleTrail: [],
+
+      // 3D Camera Orbit & Swing Animation State
+      cameraPreset: 'broadcast',
+      camTheta: 0,
+      camPhi: 0.76,
+      camRadius: 15.6,
+      targetCamTheta: 0,
+      targetCamPhi: 0.76,
+      targetCamRadius: 15.6,
+      youSwingTimer: 0,
+      oppSwingTimer: 0,
+      landingRipple: { x: 0.50, y: 0.25, progress: 1, color: '#38bdf8' }
+    };
+
+    // =========================================================================
+    // 3. WEB AUDIO API SYNTHESIZER (NO EXTERNAL AUDIO URLS)
+    // =========================================================================
+    let audioCtx = null;
+
+    function playShotSound(type) {
+      if (!state.audioEnabled) return;
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+
+        const now = audioCtx.currentTime;
+        const noiseBuffer = audioCtx.createBuffer(1, Math.ceil(audioCtx.sampleRate * 0.35), audioCtx.sampleRate);
+        const noiseData = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < noiseData.length; i++) {
+          noiseData[i] = (Math.random() * 2 - 1) * (1 - i / noiseData.length);
+        }
+
+        const createNoise = (duration, filterType, frequency, volume) => {
+          const noise = audioCtx.createBufferSource();
+          const filter = audioCtx.createBiquadFilter();
+          const gain = audioCtx.createGain();
+          noise.buffer = noiseBuffer;
+          filter.type = filterType;
+          filter.frequency.setValueAtTime(frequency, now);
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          noise.start(now);
+          noise.stop(now + duration);
+        };
+
+        const createTone = (duration, oscillatorType, startFrequency, endFrequency, volume) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = oscillatorType;
+          osc.frequency.setValueAtTime(startFrequency, now);
+          osc.frequency.exponentialRampToValueAtTime(endFrequency, now + duration);
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        };
+
+        if (type === 'smash') {
+          // Nhanh, mạnh: tiếng dây vợt chạm cầu kèm tiếng gió tạt.
+          createNoise(0.10, 'bandpass', 1450, 0.20);
+          createTone(0.16, 'sawtooth', 460, 72, 0.22);
+          createTone(0.08, 'square', 180, 90, 0.10);
+        } else if (type === 'clear') {
+          // Phông cao: tiếng chạm nhẹ rồi một tiếng gió dài và mềm.
+          createNoise(0.28, 'bandpass', 760, 0.10);
+          createTone(0.13, 'triangle', 290, 170, 0.11);
+          createTone(0.22, 'sine', 155, 105, 0.05);
+        } else if (type === 'drop') {
+          // Bỏ nhỏ: bật nhẹ, ngắn, có độ "snap" sát lưới.
+          createNoise(0.055, 'highpass', 2100, 0.10);
+          createTone(0.075, 'sine', 520, 210, 0.13);
+        } else if (type === 'net') {
+          // Gài lưới: âm đập cực nhẹ và gần.
+          createNoise(0.045, 'highpass', 1800, 0.07);
+          createTone(0.06, 'sine', 390, 220, 0.08);
+        } else if (type === 'drive') {
+          createNoise(0.07, 'bandpass', 1250, 0.11);
+          createTone(0.10, 'triangle', 390, 150, 0.13);
+        } else {
+          createTone(0.08, 'sine', 280, 140, 0.10);
+        }
+      } catch (err) {
+        // Ignore audio autoplay block until user clicks
+      }
+    }
+
+    function playOutcomeChime(isWin) {
+      if (!state.audioEnabled) return;
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        const now = audioCtx.currentTime;
+        const notes = isWin ? [523.25, 659.25, 783.99] : [330, 261.63];
+        notes.forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.1);
+          gain.gain.setValueAtTime(0.14, now + idx * 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.1 + 0.25);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + idx * 0.1);
+          osc.stop(now + idx * 0.1 + 0.26);
+        });
+      } catch (err) {
+        // Ignore audio errors
+      }
+    }
+
+    // =========================================================================
+    // 4. RALLY GENERATOR & TACTICAL RECOVERY FOOTWORK ENGINE
+    // =========================================================================
+    function getCourtCorners(hand) {
+      // Opponent stands at TOP facing DOWN:
+      // Right-handed: Forehand is screen-LEFT, Backhand is screen-RIGHT
+      // Left-handed: Forehand is screen-RIGHT, Backhand is screen-LEFT
+      if (hand === 'right') {
+        return {
+          fhRear: 'opp_top_left',
+          bhRear: 'opp_top_right',
+          fhMid:  'opp_mid_left',
+          bhMid:  'opp_mid_right',
+          fhNet:  'opp_net_left',
+          bhNet:  'opp_net_right'
+        };
+      }
+      return {
+        fhRear: 'opp_top_right',
+        bhRear: 'opp_top_left',
+        fhMid:  'opp_mid_right',
+        bhMid:  'opp_mid_left',
+        fhNet:  'opp_net_right',
+        bhNet:  'opp_net_left'
+      };
+    }
+
+    function createRalliesForOpponent(opp) {
+      const c = getCourtCorners(opp.hand);
+      const rallies = [];
+
+      // RALLY 1: Highlights Strength
+      const r1Map = {
+        ath_smash: {
+          summary: `${opp.name} bọc đầu đập chéo 325 km/h & vồ lưới áp sát`,
+          steps: [
+            { hitter: 'you', from: 'you_mid_center', to: c.bhRear, type: 'clear', kmh: 165, arc: 0.95, note: 'Bạn phông sâu sang góc trái tay ĐT.' },
+            { hitter: 'opp', from: c.bhRear, to: 'you_bot_left', type: 'smash', kmh: 325, arc: 0.24, note: `${opp.name} bọc đầu bật nhảy đập chéo gắt!` },
+            { hitter: 'you', from: 'you_bot_left', to: c.fhNet, type: 'net', kmh: 95, arc: 0.40, note: 'Bạn vươn người đỡ cầu bung nhẹ lên lưới.' },
+            { hitter: 'opp', from: c.fhNet, to: 'you_net_left', type: 'net', kmh: 118, arc: 0.28, note: 'ĐT tràn lưới vồ cầu dứt điểm cực nhanh.' }
+          ]
+        },
+        deception_bh: {
+          summary: `${opp.name} bỏ nhỏ lăn lưới & Backhand Smash uy lực`,
+          steps: [
+            { hitter: 'you', from: 'you_net_right', to: c.fhNet, type: 'net', kmh: 88, arc: 0.32, note: 'Bạn bỏ nhỏ thăm dò lưới thuận tay ĐT.' },
+            { hitter: 'opp', from: c.fhNet, to: 'you_net_left', type: 'drop', kmh: 84, arc: 0.25, note: 'ĐT giấu cổ tay bỏ nhỏ lăn sát băng trắng!' },
+            { hitter: 'you', from: 'you_net_left', to: c.bhRear, type: 'clear', kmh: 155, arc: 0.88, note: 'Bạn hất cầu sâu sang góc trái tay ĐT.' },
+            { hitter: 'opp', from: c.bhRear, to: 'you_bot_right', type: 'smash', kmh: 292, arc: 0.26, note: 'ĐT tung cú Backhand Smash trái tay sấm sét!' }
+          ]
+        },
+        high_smash: {
+          summary: `${opp.name} đập cắm góc chữ A từ điểm tiếp xúc 1m94`,
+          steps: [
+            { hitter: 'you', from: 'you_bot_left', to: c.fhRear, type: 'clear', kmh: 162, arc: 0.95, note: 'Bạn phông cầu cao ra cuối sân.' },
+            { hitter: 'opp', from: c.fhRear, to: 'you_mid_right', type: 'smash', kmh: 332, arc: 0.21, note: 'ĐT vươn sải tay dài đập cắm góc chữ A siêu dốc!' },
+            { hitter: 'you', from: 'you_mid_right', to: c.bhNet, type: 'drop', kmh: 135, arc: 0.42, note: 'Bạn rướn người gạt cầu trả về lưới.' },
+            { hitter: 'opp', from: c.bhNet, to: 'you_net_left', type: 'net', kmh: 112, arc: 0.26, note: 'ĐT sải bước dài bọc lưới dứt điểm gọn.' }
+          ]
+        },
+        net_defense: {
+          summary: `${opp.name} phòng thủ tường đồng & bỏ nhỏ chém xoáy`,
+          steps: [
+            { hitter: 'you', from: 'you_bot_center', to: c.fhMid, type: 'smash', kmh: 295, arc: 0.25, note: 'Bạn bật nhảy đập tấn công uy lực.' },
+            { hitter: 'opp', from: c.fhMid, to: 'you_net_left', type: 'drop', kmh: 92, arc: 0.28, note: 'ĐT thủ như tường đồng và chém xoáy sát lưới!' },
+            { hitter: 'you', from: 'you_net_left', to: c.bhRear, type: 'clear', kmh: 170, arc: 0.92, note: 'Bạn hất sâu sang góc đối diện kéo giãn.' },
+            { hitter: 'opp', from: c.bhRear, to: 'you_net_right', type: 'drop', kmh: 152, arc: 0.34, note: 'ĐT điều cầu 4 góc bỏ nhỏ chéo chuẩn xác.' }
+          ]
+        },
+        line_smash: {
+          summary: `${opp.name} bộ pháp tia chớp & nhảy đập dọc biên`,
+          steps: [
+            { hitter: 'you', from: 'you_net_center', to: c.fhRear, type: 'clear', kmh: 158, arc: 0.92, note: 'Bạn hất cầu bổng về góc cuối sân ĐT.' },
+            { hitter: 'opp', from: c.fhRear, to: 'you_bot_left', type: 'smash', kmh: 320, arc: 0.23, note: 'ĐT bật nhảy tia chớp đập thẳng dọc biên!' },
+            { hitter: 'you', from: 'you_bot_left', to: c.bhMid, type: 'drive', kmh: 168, arc: 0.34, note: 'Bạn rướn người đỡ cầu trả lửng.' },
+            { hitter: 'opp', from: c.bhMid, to: 'you_mid_right', type: 'drive', kmh: 255, arc: 0.19, note: 'ĐT phản tạt tốc độ cao dứt điểm góc trống.' }
+          ]
+        },
+        all_court: {
+          summary: `${opp.name} bộ pháp toàn sân & thể lực vô tận cứu cầu`,
+          steps: [
+            { hitter: 'you', from: 'you_bot_left', to: c.bhNet, type: 'drop', kmh: 150, arc: 0.42, note: 'Bạn bỏ nhỏ sang góc lưới trái tay ĐT.' },
+            { hitter: 'opp', from: c.bhNet, to: 'you_bot_right', type: 'clear', kmh: 182, arc: 0.94, note: 'ĐT lướt lên cực nhanh hất sâu cuối sân.' },
+            { hitter: 'you', from: 'you_bot_right', to: c.fhRear, type: 'clear', kmh: 178, arc: 0.95, note: 'Bạn đảo cầu sang góc cuối đối diện.' },
+            { hitter: 'opp', from: c.fhRear, to: 'you_net_left', type: 'drop', kmh: 162, arc: 0.36, note: 'ĐT vẫn kịp hồi vị như không tốn sức, cắt nhỏ chuẩn xác.' }
+          ]
+        }
+      };
+      rallies.push(r1Map[opp.strength.id] || r1Map.ath_smash);
+
+      // RALLY 2: Exposes Weakness
+      const r2Map = {
+        fh_deep_passive: {
+          summary: '⚠️ ĐT phòng thủ bị động góc thuận tay sâu khi kéo 4 góc',
+          steps: [
+            { hitter: 'you', from: 'you_net_left', to: c.bhNet, type: 'net', kmh: 92, arc: 0.32, note: 'Bạn gài lưới kéo ĐT tiến lên góc trái tay.' },
+            { hitter: 'opp', from: c.bhNet, to: 'you_net_right', type: 'net', kmh: 90, arc: 0.34, note: 'ĐT gài lưới đáp trả sát băng trắng.' },
+            { hitter: 'you', from: 'you_net_right', to: c.fhRear, type: 'clear', kmh: 202, arc: 0.78, note: 'Bạn đẩy nhanh chéo sân ép sâu cuối góc thuận tay ĐT!' },
+            { hitter: 'opp', from: c.fhRear, to: 'you_mid_center', type: 'clear', kmh: 126, arc: 0.65, note: '⚠️ ĐT lùi góc thuận tay sâu bị động, phông non giữa sân!' }
+          ]
+        },
+        net_lock_tempo: {
+          summary: '⚠️ ĐT hụt nhịp khi bị gài lưới sát & phản tạt khóa trung lộ',
+          steps: [
+            { hitter: 'you', from: 'you_net_left', to: c.fhNet, type: 'net', kmh: 86, arc: 0.28, note: 'Bạn gài lưới cực sát băng trắng khóa bước đà.' },
+            { hitter: 'opp', from: c.fhNet, to: 'you_net_center', type: 'net', kmh: 92, arc: 0.35, note: 'ĐT bị kéo sát lưới phải hất nhẹ trả lại.' },
+            { hitter: 'you', from: 'you_net_center', to: c.bhMid, type: 'drive', kmh: 228, arc: 0.20, note: 'Bạn phản tạt ngang tầm tốc độ cao khóa trung lộ!' },
+            { hitter: 'opp', from: c.bhMid, to: 'you_mid_center', type: 'clear', kmh: 124, arc: 0.62, note: '⚠️ ĐT hụt nhịp bật nhảy, buộc phải bung cầu non!' }
+          ]
+        },
+        body_bh_pivot: {
+          summary: '⚠️ ĐT xoay trở trọng tâm chậm khi đánh vào thân & sâu trái tay',
+          steps: [
+            { hitter: 'you', from: 'you_mid_left', to: c.bhRear, type: 'clear', kmh: 196, arc: 0.80, note: 'Bạn đẩy sâu ép ĐT xoay người góc trái tay.' },
+            { hitter: 'opp', from: c.bhRear, to: 'you_mid_center', type: 'clear', kmh: 158, arc: 0.78, note: 'ĐT xoay trọng tâm trả cầu về trung tâm.' },
+            { hitter: 'you', from: 'you_mid_center', to: c.fhMid, type: 'smash', kmh: 275, arc: 0.23, note: 'Bạn đập/tạt nhanh nhắm thẳng hông bên cầm vợt ĐT!' },
+            { hitter: 'opp', from: c.fhMid, to: 'you_net_center', type: 'net', kmh: 112, arc: 0.54, note: '⚠️ ĐT kẹt sải tay sát thân người, gạt cầu bung bổng!' }
+          ]
+        },
+        lack_one_shot_kill: {
+          summary: '⚠️ ĐT thiếu cú dứt điểm 1 chạm khi bị ép phản tạt liên hoàn',
+          steps: [
+            { hitter: 'you', from: 'you_mid_right', to: c.fhMid, type: 'drive', kmh: 235, arc: 0.20, note: 'Bạn chủ động đẩy cao tốc độ phản tạt ngang.' },
+            { hitter: 'opp', from: c.fhMid, to: 'you_mid_left', type: 'drive', kmh: 215, arc: 0.24, note: 'ĐT kê vợt phòng thủ phản tạt trả lại.' },
+            { hitter: 'you', from: 'you_mid_left', to: c.bhMid, type: 'smash', kmh: 295, arc: 0.24, note: 'Bạn bồi cú đập dồn liên hoàn không cho ĐT điều cầu!' },
+            { hitter: 'opp', from: c.bhMid, to: 'you_net_center', type: 'net', kmh: 118, arc: 0.58, note: '⚠️ ĐT không thể tung đòn kết liễu, trả cầu lửng trên lưới!' }
+          ]
+        },
+        stamina_drop: {
+          summary: '⚠️ ĐT giảm tốc độ lùi & độ hiểm hóc sau chuỗi cầu bền 4 góc',
+          steps: [
+            { hitter: 'you', from: 'you_bot_left', to: c.fhRear, type: 'clear', kmh: 175, arc: 0.94, note: 'Nhịp 1: Đẩy sâu góc thuận tay ĐT.' },
+            { hitter: 'opp', from: c.fhRear, to: 'you_bot_right', type: 'clear', kmh: 176, arc: 0.94, note: 'ĐT di chuyển trả cầu cuối sân.' },
+            { hitter: 'you', from: 'you_bot_right', to: c.bhNet, type: 'drop', kmh: 160, arc: 0.40, note: 'Nhịp 2: Bỏ nhỏ chéo sân kéo ĐT chạy chéo hết sân.' },
+            { hitter: 'opp', from: c.bhNet, to: 'you_mid_center', type: 'clear', kmh: 122, arc: 0.64, note: '⚠️ Thể lực giảm nhanh, ĐT thở dốc trả cầu non giữa sân!' }
+          ]
+        },
+        low_net_impatient: {
+          summary: '⚠️ ĐT nóng vội đánh hỏng khi bị gài lưới thấp & phản tạt ngang',
+          steps: [
+            { hitter: 'you', from: 'you_net_right', to: c.bhNet, type: 'net', kmh: 88, arc: 0.28, note: 'Bạn gài lưới tầm thấp dưới gối trái tay ĐT.' },
+            { hitter: 'opp', from: c.bhNet, to: 'you_mid_center', type: 'drive', kmh: 195, arc: 0.26, note: 'ĐT khom người gạt ngang thoát lưới.' },
+            { hitter: 'you', from: 'you_mid_center', to: c.fhMid, type: 'drive', kmh: 232, arc: 0.20, note: 'Bạn phản tạt ngang tầm tốc độ cao giữ ĐT ở thế thấp.' },
+            { hitter: 'opp', from: c.fhMid, to: 'you_bot_left', type: 'smash', kmh: 278, arc: 0.34, note: '⚠️ ĐT mất kiên nhẫn cố đập từ tư thế thấp khiến cầu hỏng!' }
+          ]
+        }
+      };
+      rallies.push(r2Map[opp.weakness.id] || r2Map.fh_deep_passive);
+
+      // RALLY 3: Highlights Playstyle Tempo
+      const r3Map = {
+        attack: {
+          summary: `Nhịp độ: ${opp.name} dồn ép tấn công áp đặt liên tục`,
+          steps: [
+            { hitter: 'you', from: 'you_bot_center', to: c.bhMid, type: 'drop', kmh: 155, arc: 0.44, note: 'Bạn cắt cầu trung bình vào biên.' },
+            { hitter: 'opp', from: c.bhMid, to: 'you_bot_right', type: 'smash', kmh: 310, arc: 0.25, note: 'ĐT chớp thời cơ ép tấn công ngay lập tức!' },
+            { hitter: 'you', from: 'you_bot_right', to: c.fhRear, type: 'clear', kmh: 162, arc: 0.90, note: 'Bạn giải nguy bằng pha phông cao.' },
+            { hitter: 'opp', from: c.fhRear, to: 'you_bot_left', type: 'smash', kmh: 318, arc: 0.24, note: 'ĐT tiếp tục duy trì áp lực đập dồn dập.' }
+          ]
+        },
+        stamina: {
+          summary: `Nhịp độ: ${opp.name} kiên trì điều cầu 4 góc bào mòn`,
+          steps: [
+            { hitter: 'you', from: 'you_mid_center', to: c.fhRear, type: 'clear', kmh: 165, arc: 0.92, note: 'Bạn phông cầu khởi đầu pha bóng.' },
+            { hitter: 'opp', from: c.fhRear, to: 'you_net_left', type: 'drop', kmh: 154, arc: 0.40, note: 'ĐT bỏ nhỏ kéo bạn lên lưới trái.' },
+            { hitter: 'you', from: 'you_net_left', to: c.bhNet, type: 'net', kmh: 92, arc: 0.34, note: 'Bạn trả lưới chéo sân.' },
+            { hitter: 'opp', from: c.bhNet, to: 'you_bot_right', type: 'clear', kmh: 185, arc: 0.95, note: 'ĐT hất sâu ra góc cuối đối diện bào thể lực.' }
+          ]
+        },
+        netdrive: {
+          summary: `Nhịp độ: ${opp.name} bám lưới biến hóa & đánh lừa`,
+          steps: [
+            { hitter: 'you', from: 'you_net_center', to: c.fhNet, type: 'net', kmh: 90, arc: 0.32, note: 'Bạn gài cầu trên lưới.' },
+            { hitter: 'opp', from: c.fhNet, to: 'you_net_right', type: 'net', kmh: 85, arc: 0.27, note: 'ĐT bám sát lưới gài cầu lăn mép cực khéo!' },
+            { hitter: 'you', from: 'you_net_right', to: c.bhMid, type: 'drive', kmh: 205, arc: 0.24, note: 'Bạn đẩy cầu ngang thoát lưới.' },
+            { hitter: 'opp', from: c.bhMid, to: 'you_net_left', type: 'drop', kmh: 145, arc: 0.32, note: 'ĐT giả đập rồi vẩy cổ tay bỏ nhỏ chéo đánh lừa.' }
+          ]
+        },
+        counter: {
+          summary: `Nhịp độ: ${opp.name} phòng thủ dẻo & phản công chéo sân`,
+          steps: [
+            { hitter: 'you', from: 'you_bot_left', to: c.fhMid, type: 'smash', kmh: 285, arc: 0.25, note: 'Bạn chủ động đập tấn công trước.' },
+            { hitter: 'opp', from: c.fhMid, to: 'you_mid_right', type: 'drive', kmh: 225, arc: 0.26, note: 'ĐT thủ chắc chắn và phản tạt chéo góc trống!' },
+            { hitter: 'you', from: 'you_mid_right', to: c.bhRear, type: 'clear', kmh: 165, arc: 0.90, note: 'Bạn lùi về phông cầu giải nguy.' },
+            { hitter: 'opp', from: c.bhRear, to: 'you_net_left', type: 'drop', kmh: 158, arc: 0.38, note: 'ĐT bất ngờ cắt nhỏ chéo khi bạn vừa lùi sâu.' }
+          ]
+        }
+      };
+      rallies.push(r3Map[opp.playstyle.id] || r3Map.attack);
+
+      // 7 additional observation rallies (RALLY 4-10).
+      // They emphasize the same defensive-counter system: deep control,
+      // net control, counter-timing, body pressure and attack selection.
+      rallies.push(
+        {
+          summary: 'Pha 4: Chốt cân bằng bằng clear bám hai biên',
+          steps: [
+            { hitter: 'you', from: 'you_mid_left', to: c.fhRear, type: 'clear', kmh: 168, arc: 0.92, note: 'Bạn phông sâu ép góc thuận tay ĐT.' },
+            { hitter: 'opp', from: c.fhRear, to: 'you_mid_right', type: 'drive', kmh: 205, arc: 0.28, note: 'ĐT trả tạt ngang để nhanh chóng thoát biên.' },
+            { hitter: 'you', from: 'you_mid_right', to: c.bhRear, type: 'clear', kmh: 174, arc: 0.90, note: 'Bạn đổi sang góc đối diện để kéo ĐT chéo sân.' },
+            { hitter: 'opp', from: c.bhRear, to: 'you_net_center', type: 'drop', kmh: 148, arc: 0.39, note: 'ĐT muốn lấy nhịp ngắn; quan sát hướng hồi tâm.' }
+          ]
+        },
+        {
+          summary: 'Pha 5: Gài lưới - Block - Đổi hướng',
+          steps: [
+            { hitter: 'you', from: 'you_net_right', to: c.fhNet, type: 'net', kmh: 86, arc: 0.30, note: 'Bạn gài sát dây ở thuận tay ĐT.' },
+            { hitter: 'opp', from: c.fhNet, to: 'you_mid_left', type: 'drive', kmh: 212, arc: 0.25, note: 'ĐT phản tạt nhanh sang trái bạn.' },
+            { hitter: 'you', from: 'you_mid_left', to: c.bhMid, type: 'drive', kmh: 226, arc: 0.21, note: 'Bạn block ngang, khóa đường ĐT tiếp tục lao.' },
+            { hitter: 'opp', from: c.bhMid, to: 'you_net_right', type: 'drop', kmh: 118, arc: 0.36, note: 'ĐT đánh lừa bởi đổi nhịp sang bỏ nhỏ.' }
+          ]
+        },
+        {
+          summary: 'Pha 6: Lift phòng thủ khi bị ép trước lưới',
+          steps: [
+            { hitter: 'opp', from: c.fhNet, to: 'you_net_left', type: 'net', kmh: 105, arc: 0.34, note: 'ĐT ép bóng sát lưới buộc bạn khom người.' },
+            { hitter: 'you', from: 'you_net_left', to: c.bhRear, type: 'clear', kmh: 188, arc: 0.88, note: 'Bạn lift sâu chéo, lấy thời gian hồi tâm.' },
+            { hitter: 'opp', from: c.bhRear, to: 'you_mid_center', type: 'drop', kmh: 170, arc: 0.38, note: 'ĐT cắt nhanh nửa sân thay vì đối đầu smash.' },
+            { hitter: 'you', from: 'you_mid_center', to: c.fhMid, type: 'drive', kmh: 218, arc: 0.24, note: 'Bạn phản tạt ngang để ngăn ĐT xông lưới.' }
+          ]
+        },
+        {
+          summary: 'Pha 7: Phòng thủ thân người - xoay trái tay',
+          steps: [
+            { hitter: 'you', from: 'you_mid_center', to: c.bhRear, type: 'clear', kmh: 172, arc: 0.88, note: 'Bạn ép ĐT lùi sâu trái tay.' },
+            { hitter: 'opp', from: c.bhRear, to: 'you_mid_center', type: 'smash', kmh: 268, arc: 0.29, note: 'ĐT cố dứt điểm khi chưa đủ góc.' },
+            { hitter: 'you', from: 'you_mid_center', to: c.fhMid, type: 'drive', kmh: 245, arc: 0.20, note: 'Bạn đỡ thẳng vào thân để gián đoạn xoay người.' },
+            { hitter: 'opp', from: c.fhMid, to: 'you_net_left', type: 'net', kmh: 108, arc: 0.48, note: 'Cú ép thân buộc ĐT trả bóng hơi bổng.' }
+          ]
+        },
+        {
+          summary: 'Pha 8: Chờ bóng rơi trước khi kết liễu',
+          steps: [
+            { hitter: 'you', from: 'you_bot_right', to: c.bhNet, type: 'drop', kmh: 142, arc: 0.42, note: 'Bạn bỏ nhỏ để theo dõi vị trí chân ĐT.' },
+            { hitter: 'opp', from: c.bhNet, to: 'you_mid_right', type: 'clear', kmh: 166, arc: 0.82, note: 'ĐT lùi chậm, trả bóng vào nửa sân gần.' },
+            { hitter: 'you', from: 'you_mid_right', to: c.fhRear, type: 'clear', kmh: 180, arc: 0.78, note: 'Chưa smash: bạn kéo cầu sang góc ngược để đọc phản ứng.' },
+            { hitter: 'opp', from: c.fhRear, to: 'you_mid_left', type: 'drop', kmh: 132, arc: 0.44, note: 'ĐT quay lưng chậm; cơ hội dứt điểm xuất hiện.' }
+          ]
+        },
+        {
+          summary: 'Pha 9: Đổi nhịp phản công - chậm rồi nhanh',
+          steps: [
+            { hitter: 'you', from: 'you_net_center', to: c.fhNet, type: 'net', kmh: 88, arc: 0.31, note: 'Nhịp chậm: gài cầu sát dây.' },
+            { hitter: 'opp', from: c.fhNet, to: 'you_mid_right', type: 'clear', kmh: 158, arc: 0.70, note: 'ĐT lùi sâu để lấy bóng cao.' },
+            { hitter: 'you', from: 'you_mid_right', to: c.bhMid, type: 'drive', kmh: 236, arc: 0.20, note: 'Nhịp nhanh: đổi sang phản tạt ngang.' },
+            { hitter: 'opp', from: c.bhMid, to: 'you_net_left', type: 'drop', kmh: 114, arc: 0.50, note: 'ĐT bị bất ngờ và trả bóng lửng lưới.' }
+          ]
+        },
+        {
+          summary: 'Pha 10: Chuỗi clear - lift - block - smash',
+          steps: [
+            { hitter: 'you', from: 'you_bot_left', to: c.fhRear, type: 'clear', kmh: 176, arc: 0.92, note: 'Clear hai góc để bắt đầu chuỗi điều cầu.' },
+            { hitter: 'opp', from: c.fhRear, to: 'you_net_right', type: 'smash', kmh: 258, arc: 0.30, note: 'ĐT ép bổng; bạn chọn lift cứu an toàn.' },
+            { hitter: 'you', from: 'you_net_right', to: c.bhRear, type: 'clear', kmh: 192, arc: 0.86, note: 'Lift sâu đẩy ĐT lùi khỏi điểm block.' },
+            { hitter: 'opp', from: c.bhRear, to: 'you_mid_center', type: 'drop', kmh: 136, arc: 0.46, note: 'ĐT giảm lực; bạn đã có cơ hội smash chính xác.' }
+          ]
+        }
+      );
+
+      // Execution Win Rally (Step 3)
+      const targetWeakZone = opp.weakness.id === 'fh_deep_passive'
+        ? c.fhRear
+        : (opp.weakness.id === 'body_bh_pivot' ? c.fhMid : c.bhRear);
+      const targetWeakType = (opp.weakness.id === 'net_lock_tempo' || opp.weakness.id === 'low_net_impatient')
+        ? 'drive'
+        : 'clear';
+
+      state.winRally = {
+        summary: '🏆 Thực chiến: Khai thác trúng điểm yếu đối thủ!',
+        steps: [
+          { hitter: 'you', from: 'you_net_center', to: c.fhNet, type: 'net', kmh: 90, arc: 0.32, note: 'Bước 1: Gài lưới tạo tiền đề kéo ĐT rời vị trí.' },
+          { hitter: 'opp', from: c.fhNet, to: 'you_mid_center', type: 'clear', kmh: 152, arc: 0.72, note: 'ĐT buộc phải trả cầu lên.' },
+          {
+            hitter: 'you',
+            from: 'you_mid_center',
+            to: targetWeakZone,
+            type: targetWeakType,
+            kmh: 220,
+            arc: 0.45,
+            note: `Bước 2: Áp dụng "${opp.weakness.counter}"!`
+          },
+          {
+            hitter: 'opp',
+            from: targetWeakZone,
+            to: 'you_mid_center',
+            type: 'clear',
+            kmh: 116,
+            arc: 0.64,
+            note: 'ĐT hoàn toàn bị động, trả cầu non lửng giữa sân!'
+          },
+          {
+            hitter: 'you',
+            from: 'you_mid_center',
+            to: c.fhRear,
+            type: 'smash',
+            kmh: 322,
+            arc: 0.22,
+            note: '🏆 Bước 3: Bạn bật nhảy đập 322 km/h giành điểm!'
+          }
+        ]
+      };
+
+      return rallies;
+    }
+
+    /**
+     * Computes tactical base recovery position & action label after a shot is struck.
+     * Ensures players never stand frozen in corners after hitting.
+     */
+    function computeTacticalRecovery(hitter, shotType, targetPt) {
+      const biasX = (targetPt.x - 0.5) * 0.22; // Slight shift toward shot line to bisect angle
+      if (hitter === 'you') {
+        if (shotType === 'clear') {
+          return {
+            pos: { x: 0.50 + biasX, y: 0.79 },
+            tag: 'Lùi giữa thủ đập'
+          };
+        }
+        if (shotType === 'net') {
+          return {
+            pos: { x: 0.50 + biasX * 1.1, y: 0.65 },
+            tag: 'Áp sát vồ lưới'
+          };
+        }
+        if (shotType === 'smash') {
+          return {
+            pos: { x: 0.50 + biasX, y: 0.68 },
+            tag: 'Tràn lên ép điểm'
+          };
+        }
+        if (shotType === 'drop') {
+          return {
+            pos: { x: 0.50 + biasX, y: 0.70 },
+            tag: 'Tiến tâm đón lưới'
+          };
+        }
+        return {
+          pos: { x: 0.50 + biasX, y: 0.74 },
+          tag: 'Giữ tâm trung lộ'
+        };
+      } else {
+        // Opponent (top half, y in 0.04..0.48)
+        if (shotType === 'clear') {
+          return {
+            pos: { x: 0.50 + biasX, y: 0.21 },
+            tag: 'Lùi giữa thủ đập'
+          };
+        }
+        if (shotType === 'net') {
+          return {
+            pos: { x: 0.50 + biasX * 1.1, y: 0.35 },
+            tag: 'Áp sát vồ lưới'
+          };
+        }
+        if (shotType === 'smash') {
+          return {
+            pos: { x: 0.50 + biasX, y: 0.32 },
+            tag: 'Tràn lên ép điểm'
+          };
+        }
+        if (shotType === 'drop') {
+          return {
+            pos: { x: 0.50 + biasX, y: 0.30 },
+            tag: 'Tiến tâm đón lưới'
+          };
+        }
+        return {
+          pos: { x: 0.50 + biasX, y: 0.26 },
+          tag: 'Giữ tâm trung lộ'
+        };
+      }
+    }
+
+    function getCurrentRally() {
+      if (state.activeRallyIndex === 10 && state.winRally) {
+        return state.winRally;
+      }
+      return state.rallies[state.activeRallyIndex] || state.rallies[0];
+    }
+
+    function computeShuttleHeightMeters(fromPt, toPt, step, t) {
+      const SHOT_HEIGHT_PROFILES = {
+        smash: { hStart: 2.45, hEnd: 0.65, liftScale: 0.8, minLift: 0.1 },
+        clear: { hStart: 1.55, hEnd: 1.75, liftScale: 3.4, minLift: 2.0 },
+        drop:  { hStart: 2.25, hEnd: 0.72, liftScale: 1.4, minLift: 0.35 },
+        net:   { hStart: 1.15, hEnd: 0.85, liftScale: 1.8, minLift: 0.45 },
+        drive: { hStart: 1.42, hEnd: 1.25, liftScale: 1.4, minLift: 0.3 }
+      };
+      const prof = SHOT_HEIGHT_PROFILES[step.type] || { hStart: 1.50, hEnd: 1.10, liftScale: 2.5, minLift: 0.5 };
+      const desiredLift = Math.max(prof.minLift, (step.arc || 0.35) * prof.liftScale);
+
+      // Guarantee shuttle passes cleanly above the 1.55m net tape at the exact net-crossing t
+      let minBonus = 0;
+      if ((fromPt.y - 0.5) * (toPt.y - 0.5) < 0) {
+        const tNet = Math.max(0.08, Math.min(0.92, (0.5 - fromPt.y) / (toPt.y - fromPt.y)));
+        const hLinNet = (1 - tNet) * prof.hStart + tNet * prof.hEnd;
+        const minNetClearance = (typeof NET_H === 'number' ? NET_H : 1.55) + 0.18;
+        minBonus = Math.max(0, (minNetClearance - hLinNet) / Math.max(0.12, 4 * tNet * (1 - tNet)));
+      }
+
+      const bonusArc = Math.max(desiredLift, minBonus);
+      return (1 - t) * prof.hStart + t * prof.hEnd + 4 * t * (1 - t) * bonusArc;
+    }
+
+    function setupStepMotion(stepIndex) {
+      const rally = getCurrentRally();
+      if (!rally || !rally.steps[stepIndex]) return;
+
+      const step = rally.steps[stepIndex];
+      const fromPt = COURT_POINTS[step.from];
+      const toPt = COURT_POINTS[step.to];
+
+      state.activeStepIdx = stepIndex;
+      state.phase = 'flight';
+      state.phaseElapsed = 0;
+      state.shuttleTrail = [];
+      state.youSpeedNorm = 0;
+      state.oppSpeedNorm = 0;
+
+      // Hitter is at fromPt to strike the shuttle
+      const rec = computeTacticalRecovery(step.hitter, step.type, toPt);
+      const shotMeta = SHOT_META[step.type] || SHOT_META.clear;
+      state.landingRipple = { x: toPt.x, y: toPt.y, progress: 0, color: shotMeta.color };
+
+      if (step.hitter === 'you') {
+        state.youPos = { ...fromPt };
+        state.youStartPos = { ...fromPt };
+        state.youTarget = rec.pos;
+        state.youActionTag = rec.tag;
+        state.youTrail = [{ ...fromPt }];
+        state.youSwingTimer = 1.0;
+
+        // Receiver waits for shuttle launch before moving to intercept at toPt
+        state.oppStartPos = { ...state.oppPos };
+        state.oppTarget = { ...toPt };
+        state.oppActionTag = 'Đón cầu';
+        state.oppTrail = [{ ...state.oppPos }];
+      } else {
+        state.oppPos = { ...fromPt };
+        state.oppStartPos = { ...fromPt };
+        state.oppTarget = rec.pos;
+        state.oppActionTag = rec.tag;
+        state.oppTrail = [{ ...fromPt }];
+        state.oppSwingTimer = 1.0;
+
+        state.youStartPos = { ...state.youPos };
+        state.youTarget = { ...toPt };
+        state.youActionTag = 'Đón cầu';
+        state.youTrail = [{ ...state.youPos }];
+      }
+
+      const startH = computeShuttleHeightMeters(fromPt, toPt, step, 0);
+      state.shuttlePos = { x: fromPt.x, y: fromPt.y, z: (startH - 0.25) / 3.85 };
+      playShotSound(step.type);
+      updateLiveCalloutUI(step, false);
+      renderCompactShotFeed();
+    }
+
+    // =========================================================================
+    // 5. OPPONENT & LEGEND SELECTION MANAGEMENT
+    // =========================================================================
+    function pickRandom(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function renderLegendsQuickGrid() {
+      const grid = document.getElementById('legends-quick-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+      LEGEND_PLAYERS.forEach(leg => {
+        const isActive = state.opponent && state.opponent.legendId === leg.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => selectLegendPlayer(leg.id);
+        btn.className = isActive
+          ? 'px-1.5 py-1 rounded bg-[#38bdf8]/20 border border-[#38bdf8] text-left flex items-center justify-between gap-1 transition'
+          : 'px-1.5 py-1 rounded bg-[#111827] hover:bg-slate-800 border border-[#1f2937] text-left flex items-center justify-between gap-1 transition';
+        btn.innerHTML = `
+          <span class="text-[9.5px] font-bold truncate ${isActive ? 'text-white' : 'text-slate-200'}">${leg.flag} ${leg.shortName}</span>
+          <span class="text-[8.5px] font-mono-tech font-bold ${leg.hand === 'left' ? 'text-amber-300' : 'text-slate-400'}">${leg.hand === 'left' ? 'T.Trái' : leg.ovr}</span>
+        `;
+        grid.appendChild(btn);
+      });
+    }
+
+    function selectLegendPlayer(legendId) {
+      const leg = LEGEND_PLAYERS.find(l => l.id === legendId) || LEGEND_PLAYERS[0];
+      const playstyle = PLAYSTYLES.find(p => p.id === leg.playstyleId) || PLAYSTYLES[0];
+      const strength = STRENGTHS.find(s => s.id === leg.strengthId) || STRENGTHS[0];
+      const weakness = WEAKNESSES.find(w => w.id === leg.weaknessId) || WEAKNESSES[0];
+
+      loadOpponent({
+        legendId: leg.id,
+        flag: leg.flag,
+        ovr: leg.ovr,
+        name: leg.name,
+        hand: leg.hand,
+        playstyle,
+        strength,
+        weakness,
+        weapon: leg.weapon,
+        paretoCustom: leg.paretoCustom,
+        power: leg.power,
+        speed: leg.speed,
+        net: leg.net,
+        stamina: leg.stamina
+      });
+    }
+
+    function selectNextLegendOrRandom() {
+      if (state.opponent && state.opponent.legendId) {
+        const curIdx = LEGEND_PLAYERS.findIndex(l => l.id === state.opponent.legendId);
+        const nextLeg = LEGEND_PLAYERS[(curIdx + 1) % LEGEND_PLAYERS.length];
+        selectLegendPlayer(nextLeg.id);
+      } else {
+        generateRandomOpponent();
+      }
+    }
+
+    function generateRandomOpponent() {
+      const name = pickRandom(OPPONENT_POOL);
+      const hand = Math.random() < 0.72 ? 'right' : 'left';
+      const playstyle = pickRandom(PLAYSTYLES);
+      const strength = pickRandom(STRENGTHS);
+      const weakness = pickRandom(WEAKNESSES);
+
+      const power = playstyle.id === 'attack' ? 87 + Math.floor(Math.random() * 9) : 75 + Math.floor(Math.random() * 13);
+      const speed = (playstyle.id === 'netdrive' || playstyle.id === 'counter') ? 86 + Math.floor(Math.random() * 10) : 76 + Math.floor(Math.random() * 12);
+      const net = playstyle.id === 'netdrive' ? 88 + Math.floor(Math.random() * 8) : 74 + Math.floor(Math.random() * 14);
+      const stamina = playstyle.id === 'stamina' ? 89 + Math.floor(Math.random() * 8) : 74 + Math.floor(Math.random() * 14);
+      const ovr = Math.round((power + speed + net + stamina) / 4);
+
+      loadOpponent({
+        legendId: null,
+        flag: '🏸',
+        ovr,
+        name,
+        hand,
+        playstyle,
+        strength,
+        weakness,
+        weapon: strength.name,
+        paretoCustom: null,
+        power,
+        speed,
+        net,
+        stamina
+      });
+    }
+
+    function loadOpponent(opp) {
+      state.opponent = opp;
+      state.rallies = createRalliesForOpponent(opp);
+      state.watchedSet = new Set([0]);
+      state.playAllQueue = false;
+      state.selections = { playstyle: null, strength: null, weakness: null, counter: null };
+
+      // Update Left Sidebar Profile
+      document.getElementById('opp-avatar-box').textContent = opp.flag || '🏸';
+      document.getElementById('opp-name').textContent = opp.name;
+      document.getElementById('opp-hand-badge').textContent = opp.hand === 'right' ? 'Tay phải' : 'Tay trái';
+      document.getElementById('opp-ovr-badge').textContent = `${opp.ovr || 85} OVR`;
+      document.getElementById('val-power').textContent = opp.power;
+      document.getElementById('bar-power').style.width = `${opp.power}%`;
+      document.getElementById('val-speed').textContent = opp.speed;
+      document.getElementById('bar-speed').style.width = `${opp.speed}%`;
+      document.getElementById('val-net').textContent = opp.net;
+      document.getElementById('bar-net').style.width = `${opp.net}%`;
+      document.getElementById('val-stamina').textContent = opp.stamina;
+      document.getElementById('bar-stamina').style.width = `${opp.stamina}%`;
+
+      renderLegendsQuickGrid();
+
+      // Lock Profile Intel
+      const lockBadge = document.getElementById('profile-lock-badge');
+      lockBadge.textContent = '🔒 Chưa giải mã';
+      lockBadge.className = 'text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0';
+      document.getElementById('unlocked-intel-box').classList.add('hidden');
+      document.getElementById('execution-overlay-badge').classList.add('hidden');
+
+      // Update Step 1 Hand Guide
+      const handGuide = document.getElementById('step1-hand-guide');
+      if (opp.hand === 'right') {
+        handGuide.innerHTML = `<strong class="text-white">${opp.name}</strong> <strong class="text-[#38bdf8]">cầm vợt tay phải</strong> (nửa sân trên). Góc bên <strong>trái màn hình</strong> là <strong>Góc Thuận Tay</strong>, góc bên <strong>phải màn hình</strong> là <strong>Góc Trái Tay</strong> của họ.`;
+      } else {
+        handGuide.innerHTML = `<strong class="text-white">${opp.name}</strong> <strong class="text-amber-300">cầm vợt tay trái</strong> (nửa sân trên). Góc bên <strong>phải màn hình</strong> là <strong>Góc Thuận Tay</strong>, góc bên <strong>trái màn hình</strong> là <strong>Góc Trái Tay</strong> của họ.`;
+      }
+
+      document.getElementById('watched-status-pill').textContent = 'Đã xem: 1/10';
+      renderRallySelector();
+      renderCompactShotFeed();
+      buildStep2PillGrids(opp);
+      if (typeof rebuildCourtTexture === 'function') {
+        rebuildCourtTexture();
+      }
+      switchStep(1);
+      playSingleRally(0);
+    }
+
+    // =========================================================================
+    // 6. UI RENDERING: SHOT FEED, PILL GRIDS, DIAGNOSTICS & CONTROLS
+    // =========================================================================
+    function renderCompactShotFeed() {
+      const container = document.getElementById('shot-feed-container');
+      const tag = document.getElementById('feed-rally-tag');
+      const rally = getCurrentRally();
+      if (!container || !rally) return;
+
+      tag.textContent = state.activeRallyIndex === 10
+        ? 'Thực chiến'
+        : `Cầu ${state.activeRallyIndex + 1}/10`;
+
+      container.innerHTML = '';
+      rally.steps.forEach((step, idx) => {
+        const meta = SHOT_META[step.type] || SHOT_META.clear;
+        const isCurrent = idx === state.activeStepIdx;
+        const card = document.createElement('div');
+        card.onclick = () => {
+          state.isPaused = false;
+          updatePauseBtnUI();
+          setupStepMotion(idx);
+        };
+        card.className = isCurrent
+          ? 'cursor-pointer p-1.5 rounded-lg bg-[#1e293b] border border-[#38bdf8] transition flex flex-col gap-0.5'
+          : 'cursor-pointer p-1.5 rounded-lg bg-[#090d16] hover:bg-slate-900 border border-[#1f2937] transition flex flex-col gap-0.5 opacity-80';
+
+        const hitterBadge = step.hitter === 'you'
+          ? '<span class="text-[9px] font-extrabold text-[#38bdf8]">BẠN</span>'
+          : '<span class="text-[9px] font-extrabold text-rose-400">ĐỐI THỦ</span>';
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-1">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[9px] font-mono-tech text-slate-400">#${idx + 1}</span>
+              ${hitterBadge}
+              <span class="text-[9px] font-bold px-1.5 py-0.2 rounded" style="background:${meta.color}25; color:${meta.color}">${meta.label}</span>
+            </div>
+            <span class="text-[9px] font-mono-tech text-slate-400">${step.kmh} km/h</span>
+          </div>
+          <div class="text-[10px] text-slate-200 leading-tight truncate">${step.note}</div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function updateLiveCalloutUI(step, isRecoverPause) {
+      const hitterEl = document.getElementById('callout-hitter');
+      const typeEl = document.getElementById('callout-type');
+      const noteEl = document.getElementById('callout-note');
+      const meta = SHOT_META[step.type] || SHOT_META.clear;
+
+      hitterEl.textContent = step.hitter === 'you' ? 'Bạn' : state.opponent.name;
+      hitterEl.className = step.hitter === 'you'
+        ? 'font-extrabold text-[#38bdf8] shrink-0'
+        : 'font-extrabold text-rose-400 shrink-0';
+
+      if (isRecoverPause) {
+        typeEl.textContent = 'VỀ TÂM & SPLIT-STEP';
+        typeEl.style.backgroundColor = 'rgba(52, 211, 153, 0.2)';
+        typeEl.style.color = '#6ee7b7';
+      } else {
+        typeEl.textContent = `${meta.label.toUpperCase()} • ${step.kmh} KM/H`;
+        typeEl.style.backgroundColor = `${meta.color}28`;
+        typeEl.style.color = meta.color;
+      }
+      noteEl.textContent = step.note;
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function selectTacticalLesson(index) {
+      const lesson = TACTICAL_LESSONS[index];
+      if (!lesson) return;
+
+      state.activeLessonIndex = index;
+      document.getElementById('lesson-progress').textContent = `${index + 1}/10`;
+      document.getElementById('lesson-title').textContent = `Bài ${index + 1}: ${lesson.title}`;
+      document.getElementById('lesson-focus').textContent = lesson.focus;
+      document.getElementById('lesson-tip').textContent = lesson.tip;
+      document.getElementById('lesson-drill').textContent = lesson.drill;
+
+      document.querySelectorAll('[data-tactical-lesson]').forEach((btn, btnIndex) => {
+        const isActive = btnIndex === index;
+        btn.className = isActive
+          ? 'py-1 rounded-md bg-emerald-400 text-slate-950 border border-emerald-300 text-[9px] font-extrabold transition'
+          : 'py-1 rounded-md bg-[#111827] text-slate-400 border border-slate-700 hover:border-emerald-500/50 hover:text-emerald-300 text-[9px] font-bold transition';
+      });
+    }
+
+    function renderTacticalLessons() {
+      const grid = document.getElementById('tactical-lessons-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      TACTICAL_LESSONS.forEach((lesson, index) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.tacticalLesson = String(index);
+        btn.textContent = String(index + 1).padStart(2, '0');
+        btn.onclick = () => selectTacticalLesson(index);
+        btn.className = 'py-1 rounded-md bg-[#111827] text-slate-400 border border-slate-700 hover:border-emerald-500/50 hover:text-emerald-300 text-[9px] font-bold transition';
+        grid.appendChild(btn);
+      });
+
+      selectTacticalLesson(state.activeLessonIndex);
+    }
+
+    function buildStep2PillGrids(opp) {
+      // 1. Playstyles (all 4)
+      renderPillOptions('grid-playstyle', 'playstyle', PLAYSTYLES.map(p => ({ value: p.id, label: p.name })));
+
+      // 2. Strengths (true strength + 3 distractors)
+      const otherStrengths = shuffleArray(STRENGTHS.filter(s => s.id !== opp.strength.id)).slice(0, 3);
+      const strengthOpts = shuffleArray([opp.strength, ...otherStrengths]).map(s => ({ value: s.id, label: s.name }));
+      renderPillOptions('grid-strength', 'strength', strengthOpts);
+
+      // 3. Weaknesses (true weakness + 3 distractors)
+      const otherWeaknesses = shuffleArray(WEAKNESSES.filter(w => w.id !== opp.weakness.id)).slice(0, 3);
+      const weaknessOpts = shuffleArray([opp.weakness, ...otherWeaknesses]).map(w => ({ value: w.id, label: w.name }));
+      renderPillOptions('grid-weakness', 'weakness', weaknessOpts);
+
+      // 4. Counter Strategies (true counter + 3 wrong counters)
+      const counterOpts = shuffleArray([
+        opp.weakness.counter,
+        ...opp.weakness.wrongCounters.slice(0, 3)
+      ]).map(cText => ({ value: cText, label: cText }));
+      renderPillOptions('grid-counter', 'counter', counterOpts);
+
+      document.getElementById('step2-warning').classList.add('hidden');
+    }
+
+    function renderPillOptions(containerId, key, options) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+      options.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.value = opt.value;
+        btn.onclick = () => {
+          state.selections[key] = opt.value;
+          document.getElementById('step2-warning').classList.add('hidden');
+          Array.from(container.children).forEach(child => {
+            const active = child.dataset.value === opt.value;
+            child.className = active
+              ? 'p-1.5 rounded-lg bg-[#38bdf8]/20 border border-[#38bdf8] text-white font-bold text-[10px] text-left leading-snug transition'
+              : 'p-1.5 rounded-lg bg-[#111827] hover:bg-slate-800 border border-[#1f2937] text-slate-300 font-medium text-[10px] text-left leading-snug transition';
+          });
+        };
+        btn.className = 'p-1.5 rounded-lg bg-[#111827] hover:bg-slate-800 border border-[#1f2937] text-slate-300 font-medium text-[10px] text-left leading-snug transition';
+        btn.textContent = opt.label;
+        container.appendChild(btn);
+      });
+    }
+
+    function submitTacticalDiagnosis() {
+      const sel = state.selections;
+      if (!sel.playstyle || !sel.strength || !sel.weakness || !sel.counter) {
+        document.getElementById('step2-warning').classList.remove('hidden');
+        return;
+      }
+
+      const opp = state.opponent;
+      const checks = [
+        {
+          title: 'Lối chơi chủ đạo',
+          ok: sel.playstyle === opp.playstyle.id,
+          userLabel: (PLAYSTYLES.find(p => p.id === sel.playstyle) || {}).name || '',
+          correctLabel: opp.playstyle.name
+        },
+        {
+          title: 'Điểm mạnh sở trường',
+          ok: sel.strength === opp.strength.id,
+          userLabel: (STRENGTHS.find(s => s.id === sel.strength) || {}).name || '',
+          correctLabel: opp.strength.name
+        },
+        {
+          title: 'Điểm yếu chí mạng',
+          ok: sel.weakness === opp.weakness.id,
+          userLabel: (WEAKNESSES.find(w => w.id === sel.weakness) || {}).name || '',
+          correctLabel: opp.weakness.name
+        },
+        {
+          title: 'Chiến thuật khắc chế',
+          ok: sel.counter === opp.weakness.counter,
+          userLabel: sel.counter,
+          correctLabel: opp.weakness.counter
+        }
+      ];
+
+      const correctCount = checks.filter(c => c.ok).length;
+      const isSuccess = correctCount >= 3 && checks[3].ok;
+      const deltaPoints = correctCount * 25 + (isSuccess ? 25 : 0);
+      state.score += deltaPoints;
+      document.getElementById('total-score').textContent = state.score;
+
+      // Unlock Left Sidebar Profile
+      const lockBadge = document.getElementById('profile-lock-badge');
+      lockBadge.textContent = '🔓 Đã giải mã';
+      lockBadge.className = 'text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0';
+      document.getElementById('unlock-weapon').textContent = opp.weapon || opp.strength.name;
+      document.getElementById('unlock-strength').textContent = opp.strength.name;
+      document.getElementById('unlock-weakness').textContent = opp.weakness.name;
+      document.getElementById('unlocked-intel-box').classList.remove('hidden');
+
+      // Configure Step 3 Result Banner
+      const banner = document.getElementById('result-banner-card');
+      const badge = document.getElementById('result-badge');
+      const heading = document.getElementById('result-heading');
+      const accEl = document.getElementById('result-accuracy');
+      const deltaEl = document.getElementById('result-score-delta');
+
+      accEl.textContent = `${correctCount}/4`;
+      deltaEl.textContent = `+${deltaPoints} điểm`;
+
+      if (isSuccess) {
+        banner.className = 'rounded-xl p-2.5 border border-emerald-500/40 bg-emerald-950/40 flex items-center justify-between shrink-0';
+        badge.className = 'text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950';
+        badge.textContent = 'CHIẾN THẮNG CHIẾN THUẬT';
+        heading.className = 'font-serif-title text-base font-bold mt-0.5 text-emerald-300';
+        heading.textContent = 'Khắc Chế Hoàn Hảo!';
+        accEl.className = 'text-lg font-extrabold text-emerald-300';
+        playOutcomeChime(true);
+        replayWinRally();
+      } else {
+        banner.className = 'rounded-xl p-2.5 border border-amber-500/40 bg-amber-950/35 flex items-center justify-between shrink-0';
+        badge.className = 'text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-400 text-slate-950';
+        badge.textContent = 'CẦN ĐIỀU CHỈNH NHỊP';
+        heading.className = 'font-serif-title text-base font-bold mt-0.5 text-amber-300';
+        heading.textContent = 'Chưa Bắt Đúng Tử Huyệt';
+        accEl.className = 'text-lg font-extrabold text-amber-300';
+        playOutcomeChime(false);
+      }
+
+      // Render 4-item breakdown
+      const list = document.getElementById('breakdown-list');
+      list.innerHTML = '';
+      checks.forEach(item => {
+        const row = document.createElement('div');
+        row.className = item.ok
+          ? 'p-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 flex items-start justify-between gap-2'
+          : 'p-1.5 rounded-lg bg-rose-950/30 border border-rose-500/30 flex items-start justify-between gap-2';
+        row.innerHTML = `
+          <div class="min-w-0">
+            <div class="font-bold ${item.ok ? 'text-emerald-300' : 'text-rose-300'}">${item.ok ? '✅' : '❌'} ${item.title}</div>
+            <div class="text-slate-300 truncate">Đáp án: <strong class="text-white">${item.correctLabel}</strong></div>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+
+      document.getElementById('pareto-text').textContent = opp.paretoCustom || opp.weakness.pareto;
+      switchStep(3);
+    }
+
+    function replayWinRally() {
+      state.activeRallyIndex = 10;
+      state.playAllQueue = false;
+      state.isPaused = false;
+      state.stepOnceMode = false;
+      updatePauseBtnUI();
+      updateRallyButtonsUI();
+      const overlay = document.getElementById('execution-overlay-badge');
+      overlay.classList.remove('hidden');
+      setupStepMotion(0);
+    }
+
+    // =========================================================================
+    // 7. STEP NAVIGATION & PLAYBACK CONTROLS
+    // =========================================================================
+    function switchStep(stepNum) {
+      [1, 2, 3].forEach(n => {
+        const view = document.getElementById(`view-step-${n}`);
+        const nav = document.getElementById(`nav-step-${n}`);
+        if (view) view.classList.toggle('hidden', n !== stepNum);
+        if (nav) {
+          nav.className = n === stepNum
+            ? 'px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition bg-[#38bdf8] text-slate-950'
+            : 'px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition text-slate-400 hover:text-white';
+        }
+      });
+    }
+
+    function playSingleRally(idx) {
+      state.activeRallyIndex = idx;
+      state.playAllQueue = false;
+      state.isPaused = false;
+      state.stepOnceMode = false;
+      state.watchedSet.add(idx);
+      document.getElementById('watched-status-pill').textContent = `Đã xem: ${Math.min(10, state.watchedSet.size)}/10`;
+      document.getElementById('execution-overlay-badge').classList.add('hidden');
+      updatePauseBtnUI();
+      updateRallyButtonsUI();
+      setupStepMotion(0);
+    }
+
+    function playAllRallies() {
+      state.activeRallyIndex = 0;
+      state.playAllQueue = true;
+      state.isPaused = false;
+      state.stepOnceMode = false;
+      state.watchedSet.add(0);
+      document.getElementById('execution-overlay-badge').classList.add('hidden');
+      updatePauseBtnUI();
+      updateRallyButtonsUI();
+      setupStepMotion(0);
+    }
+
+    function updateRallyButtonsUI() {
+      for (let idx = 0; idx < 10; idx++) {
+        const btn = document.getElementById(`btn-rally-${idx}`);
+        if (!btn) continue;
+        const active = state.activeRallyIndex === idx;
+        btn.className = active
+          ? 'rally-btn px-1.5 py-1 rounded-md text-[9.5px] font-bold bg-[#38bdf8] text-slate-950 transition'
+          : 'rally-btn px-1.5 py-1 rounded-md text-[9.5px] font-bold bg-[#1f2937] text-slate-300 hover:text-white transition';
+      }
+    }
+
+    function renderRallySelector() {
+      const container = document.getElementById('rally-selector');
+      if (!container) return;
+      container.innerHTML = '';
+
+      for (let idx = 0; idx < 10; idx++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = `btn-rally-${idx}`;
+        btn.textContent = String(idx + 1);
+        btn.title = `Quan sát pha cầu ${idx + 1}`;
+        btn.onclick = () => playSingleRally(idx);
+        container.appendChild(btn);
+      }
+      updateRallyButtonsUI();
+    }
+
+    function setPlaybackSpeed(spd) {
+      state.playbackSpeed = spd;
+      document.querySelectorAll('.spd-btn').forEach(btn => {
+        const isMatch = btn.id === `spd-${spd}`;
+        btn.className = isMatch
+          ? 'spd-btn px-1.5 py-0.5 rounded text-[9.5px] font-mono-tech font-bold bg-[#38bdf8] text-slate-950 transition'
+          : 'spd-btn px-1.5 py-0.5 rounded text-[9.5px] font-mono-tech font-bold text-slate-400 hover:text-white transition';
+      });
+    }
+
+    function togglePause() {
+      state.isPaused = !state.isPaused;
+      if (!state.isPaused) {
+        state.stepOnceMode = false;
+      }
+      updatePauseBtnUI();
+    }
+
+    function updatePauseBtnUI() {
+      const btn = document.getElementById('btn-pause-resume');
+      if (!btn) return;
+      btn.textContent = state.isPaused ? '▶ Tiếp tục' : '⏸ Tạm dừng';
+      btn.className = state.isPaused
+        ? 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-400 text-slate-950 transition'
+        : 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1f2937] hover:bg-slate-700 text-slate-100 border border-slate-700 transition';
+    }
+
+    function stepForwardOnce() {
+      const rally = getCurrentRally();
+      if (!rally) return;
+      state.isPaused = false;
+      state.stepOnceMode = true;
+      updatePauseBtnUI();
+
+      const nextIdx = (state.activeStepIdx + 1) % rally.steps.length;
+      setupStepMotion(nextIdx);
+    }
+
+    function toggleRecoveryVectors() {
+      state.showRecoveryVectors = !state.showRecoveryVectors;
+      const btn = document.getElementById('btn-toggle-recovery');
+      btn.textContent = state.showRecoveryVectors ? '🧭 Về tâm: Bật' : '🧭 Về tâm: Tắt';
+      btn.className = state.showRecoveryVectors
+        ? 'px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold transition'
+        : 'px-2 py-1 rounded-lg bg-[#090d16] text-slate-400 border border-[#1f2937] text-[10px] font-semibold transition';
+    }
+
+    function toggleZoneLabels() {
+      state.showZoneLabels = !state.showZoneLabels;
+      const btn = document.getElementById('btn-toggle-zones');
+      btn.textContent = state.showZoneLabels ? '🗺️ Nhãn góc: Bật' : '🗺️ Nhãn góc: Tắt';
+      if (typeof rebuildCourtTexture === 'function') {
+        rebuildCourtTexture();
+      }
+    }
+
+    function toggleAudio() {
+      state.audioEnabled = !state.audioEnabled;
+      const btn = document.getElementById('btn-toggle-audio');
+      btn.textContent = state.audioEnabled ? '🔊 Âm: Bật' : '🔇 Âm: Tắt';
+    }
+
+    // Keyboard shortcut: Space to pause/resume
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        togglePause();
+      }
+    });
+
+    // =========================================================================
+    // 8. CUSTOM OPPONENT MODAL LOGIC
+    // =========================================================================
+    function initCustomModal() {
+      const psSel = document.getElementById('custom-playstyle-select');
+      const stSel = document.getElementById('custom-strength-select');
+      const wkSel = document.getElementById('custom-weakness-select');
+
+      PLAYSTYLES.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        psSel.appendChild(opt);
+      });
+      STRENGTHS.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.name;
+        stSel.appendChild(opt);
+      });
+      WEAKNESSES.forEach(w => {
+        const opt = document.createElement('option');
+        opt.value = w.id;
+        opt.textContent = w.name;
+        wkSel.appendChild(opt);
+      });
+    }
+
+    function openCustomModal() {
+      document.getElementById('custom-modal').classList.remove('hidden');
+    }
+
+    function closeCustomModal() {
+      document.getElementById('custom-modal').classList.add('hidden');
+    }
+
+    function saveCustomOpponent() {
+      const rawName = document.getElementById('custom-name-input').value.trim();
+      const name = rawName || 'Đối Thủ Tự Nhập';
+      const hand = document.getElementById('custom-hand-select').value;
+      const psId = document.getElementById('custom-playstyle-select').value;
+      const stId = document.getElementById('custom-strength-select').value;
+      const wkId = document.getElementById('custom-weakness-select').value;
+
+      const playstyle = PLAYSTYLES.find(p => p.id === psId) || PLAYSTYLES[0];
+      const strength = STRENGTHS.find(s => s.id === stId) || STRENGTHS[0];
+      const weakness = WEAKNESSES.find(w => w.id === wkId) || WEAKNESSES[0];
+
+      loadOpponent({
+        legendId: null,
+        flag: '✏️',
+        ovr: 88,
+        name,
+        hand,
+        playstyle,
+        strength,
+        weakness,
+        weapon: strength.name,
+        paretoCustom: null,
+        power: 86,
+        speed: 84,
+        net: 82,
+        stamina: 80
+      });
+      closeCustomModal();
+    }
+
+    // =========================================================================
+    // 9. THREE.JS 3D BADMINTON ARENA, MODELS & INTERACTIVE CAMERA ENGINE
+    // =========================================================================
+    const canvas = document.getElementById('badminton-court');
+    const COURT_W = 6.1;   // BWF 6.10m doubles width
+    const COURT_L = 13.4;  // BWF 13.40m court length
+    const NET_H = 1.55;    // BWF 1.55m net height
+
+    let scene = null;
+    let camera = null;
+    let renderer = null;
+    let courtMesh = null;
+    let youRig = null;
+    let oppRig = null;
+    let shuttleGroup = null;
+    let shuttleShadowMesh = null;
+    let shuttleTrailLine = null;
+    let shuttleTrailGeo = null;
+    let landingRingMesh = null;
+    let youRecoveryLine = null;
+    let oppRecoveryLine = null;
+    let youRecoveryTargetRing = null;
+    let oppRecoveryTargetRing = null;
+    let youLabelSprite = null;
+    let oppLabelSprite = null;
+    let lastOppLabelText = '';
+    let lastYouLabelText = '';
+
+    function normToWorld(normPt) {
+      return {
+        x: (normPt.x - 0.5) * COURT_W,
+        z: (normPt.y - 0.5) * COURT_L
+      };
+    }
+
+    /**
+     * Generates a crisp BWF emerald-teal badminton court texture with lines,
+     * subtle forehand/backhand tactical shading, and optional 4-corner labels.
+     */
+    function createCourtCanvasTexture() {
+      const texCanvas = document.createElement('canvas');
+      texCanvas.width = 1024;
+      texCanvas.height = 2048;
+      const c = texCanvas.getContext('2d');
+
+      const W = texCanvas.width;
+      const H = texCanvas.height;
+
+      // Dark outer apron
+      c.fillStyle = '#07131f';
+      c.fillRect(0, 0, W, H);
+
+      const padX = 56;
+      const padY = 64;
+      const cw = W - padX * 2;
+      const ch = H - padY * 2;
+
+      // BWF Emerald-Teal Court Mat Gradient
+      const grad = c.createLinearGradient(0, padY, 0, padY + ch);
+      grad.addColorStop(0, '#046c4e');
+      grad.addColorStop(0.5, '#059669');
+      grad.addColorStop(1, '#046c4e');
+      c.fillStyle = grad;
+      c.fillRect(padX, padY, cw, ch);
+
+      // Subtle court texture weave lines
+      c.fillStyle = 'rgba(255, 255, 255, 0.02)';
+      for (let y = padY; y < padY + ch; y += 8) {
+        c.fillRect(padX, y, cw, 2);
+      }
+
+      // Forehand vs Backhand corner tint on opponent half (top)
+      if (state.opponent) {
+        const isRight = state.opponent.hand === 'right';
+        c.fillStyle = 'rgba(251, 191, 36, 0.11)';
+        c.fillRect(isRight ? padX : padX + cw * 0.5, padY, cw * 0.5, ch * 0.25);
+
+        c.fillStyle = 'rgba(56, 189, 248, 0.11)';
+        c.fillRect(isRight ? padX + cw * 0.5 : padX, padY, cw * 0.5, ch * 0.25);
+      }
+
+      // Crisp White BWF Lines
+      c.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+      c.lineWidth = 8;
+      c.strokeRect(padX, padY, cw, ch);
+
+      // Singles sidelines (~7.5% inset)
+      const sInset = cw * 0.075;
+      c.beginPath();
+      c.moveTo(padX + sInset, padY);
+      c.lineTo(padX + sInset, padY + ch);
+      c.moveTo(padX + cw - sInset, padY);
+      c.lineTo(padX + cw - sInset, padY + ch);
+      c.stroke();
+
+      // Doubles back service lines (~5.6% inset)
+      const bInset = ch * 0.056;
+      c.beginPath();
+      c.moveTo(padX, padY + bInset);
+      c.lineTo(padX + cw, padY + bInset);
+      c.moveTo(padX, padY + ch - bInset);
+      c.lineTo(padX + cw, padY + ch - bInset);
+      c.stroke();
+
+      // Short service lines (~14.8% from center net)
+      const midY = padY + ch * 0.5;
+      const shortOff = ch * 0.148;
+      c.beginPath();
+      c.moveTo(padX, midY - shortOff);
+      c.lineTo(padX + cw, midY - shortOff);
+      c.moveTo(padX, midY + shortOff);
+      c.lineTo(padX + cw, midY + shortOff);
+      c.stroke();
+
+      // Center service lines
+      c.beginPath();
+      c.moveTo(padX + cw * 0.5, padY);
+      c.lineTo(padX + cw * 0.5, midY - shortOff);
+      c.moveTo(padX + cw * 0.5, midY + shortOff);
+      c.lineTo(padX + cw * 0.5, padY + ch);
+      c.stroke();
+
+      // Center tactical recovery base rings
+      c.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      c.lineWidth = 4;
+      [0.25, 0.75].forEach(ry => {
+        c.beginPath();
+        c.arc(padX + cw * 0.5, padY + ch * ry, 34, 0, Math.PI * 2);
+        c.stroke();
+      });
+
+      // Optional 4-Corner Tactical Labels
+      if (state.showZoneLabels && state.opponent) {
+        const isRight = state.opponent.hand === 'right';
+        c.font = '800 30px Inter, sans-serif';
+        c.textAlign = 'center';
+
+        c.fillStyle = 'rgba(254, 240, 138, 0.92)';
+        c.fillText(isRight ? 'GÓC THUẬN ĐT' : 'GÓC TRÁI TAY ĐT', padX + cw * 0.27, padY + ch * 0.11);
+        c.fillText(isRight ? 'GÓC TRÁI TAY ĐT' : 'GÓC THUẬN ĐT', padX + cw * 0.73, padY + ch * 0.11);
+
+        c.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        c.fillText('LƯỚI TRÁI', padX + cw * 0.27, padY + ch * 0.38);
+        c.fillText('LƯỚI PHẢI', padX + cw * 0.73, padY + ch * 0.38);
+
+        c.fillStyle = 'rgba(186, 230, 253, 0.65)';
+        c.fillText('SÂN CỦA BẠN', padX + cw * 0.5, padY + ch * 0.92);
+      }
+
+      const texture = new THREE.CanvasTexture(texCanvas);
+      if (renderer) {
+        texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      }
+      texture.needsUpdate = true;
+      return texture;
+    }
+
+    function rebuildCourtTexture() {
+      if (!courtMesh) return;
+      const oldMap = courtMesh.material.map;
+      courtMesh.material.map = createCourtCanvasTexture();
+      courtMesh.material.needsUpdate = true;
+      if (oldMap) oldMap.dispose();
+    }
+
+    /**
+     * Generates a high-detail transparent 3D diamond mesh texture for the BWF net.
+     */
+    function createNetTexture() {
+      const netCanvas = document.createElement('canvas');
+      netCanvas.width = 512;
+      netCanvas.height = 128;
+      const c = netCanvas.getContext('2d');
+
+      c.clearRect(0, 0, 512, 128);
+      c.fillStyle = 'rgba(15, 23, 42, 0.28)';
+      c.fillRect(0, 16, 512, 108);
+
+      // Fine diamond cross-hatch mesh
+      c.strokeStyle = 'rgba(241, 245, 249, 0.62)';
+      c.lineWidth = 1.4;
+      const step = 12;
+      for (let x = -128; x < 512 + 128; x += step) {
+        c.beginPath();
+        c.moveTo(x, 16);
+        c.lineTo(x + 108, 124);
+        c.stroke();
+
+        c.beginPath();
+        c.moveTo(x, 124);
+        c.lineTo(x + 108, 16);
+        c.stroke();
+      }
+
+      // Crisp white top tape with subtle stitch line
+      c.fillStyle = '#f8fafc';
+      c.fillRect(0, 0, 512, 16);
+      c.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(0, 12);
+      c.lineTo(512, 12);
+      c.stroke();
+
+      // Bottom border tape
+      c.fillStyle = 'rgba(226, 232, 240, 0.85)';
+      c.fillRect(0, 123, 512, 5);
+
+      const tex = new THREE.CanvasTexture(netCanvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.repeat.set(6, 1);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    /**
+     * Creates a floating 3D sprite badge for players and tactical recovery actions.
+     */
+    function createTextBadgeSprite(text, bgColor, borderColor, textColor) {
+      const sprCanvas = document.createElement('canvas');
+      sprCanvas.width = 360;
+      sprCanvas.height = 84;
+      const c = sprCanvas.getContext('2d');
+
+      c.fillStyle = bgColor;
+      c.beginPath();
+      c.roundRect(10, 10, 340, 64, 24);
+      c.fill();
+
+      c.strokeStyle = borderColor;
+      c.lineWidth = 4;
+      c.stroke();
+
+      c.font = '800 28px Inter, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = textColor;
+      c.fillText(text, 180, 43);
+
+      const tex = new THREE.CanvasTexture(sprCanvas);
+      tex.needsUpdate = true;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(2.35, 0.55, 1);
+      return sprite;
+    }
+
+    function updatePlayerBadgeSprite(sprite, text, bgColor, borderColor, textColor) {
+      const sprCanvas = sprite.material.map.image;
+      const c = sprCanvas.getContext('2d');
+      c.clearRect(0, 0, sprCanvas.width, sprCanvas.height);
+
+      c.fillStyle = bgColor;
+      c.beginPath();
+      c.roundRect(10, 10, 340, 64, 24);
+      c.fill();
+
+      c.strokeStyle = borderColor;
+      c.lineWidth = 4;
+      c.stroke();
+
+      c.font = '800 26px Inter, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = textColor;
+      c.fillText(text, 180, 43);
+
+      sprite.material.map.needsUpdate = true;
+    }
+
+    /**
+     * Builds an articulated 3D badminton player rig with athletic jersey,
+     * jointed legs & shoes, dual arms, base glow ring, and switchable 3D racket.
+     */
+    function createBadmintonPlayer3D(primaryHex, accentHex, hand) {
+      const root = new THREE.Group();
+
+      // Ground tactical ring & contact shadow
+      const shadowGeo = new THREE.CircleGeometry(0.48, 28);
+      const shadowMat = new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.48 });
+      const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.015;
+      root.add(shadow);
+
+      const ringGeo = new THREE.RingGeometry(0.44, 0.54, 36);
+      const ringMat = new THREE.MeshBasicMaterial({ color: accentHex, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.022;
+      root.add(ring);
+
+      const innerRingGeo = new THREE.RingGeometry(0.32, 0.35, 32);
+      const innerRingMat = new THREE.MeshBasicMaterial({ color: primaryHex, side: THREE.DoubleSide, transparent: true, opacity: 0.45 });
+      const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
+      innerRing.rotation.x = -Math.PI / 2;
+      innerRing.position.y = 0.020;
+      root.add(innerRing);
+
+      // Articulated Body Group (lifts during split-step hop & leans on sprint)
+      const body = new THREE.Group();
+      root.add(body);
+
+      // Jointed Legs (Hip pivots -> Shorts/Thigh + Calf + Athletic Shoe)
+      const shortsMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+      const soleMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.25, roughness: 0.4 });
+
+      function createLeg(xOffset) {
+        const hipPivot = new THREE.Group();
+        hipPivot.position.set(xOffset, 0.64, 0);
+
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.08, 0.28, 12), shortsMat);
+        thigh.position.y = -0.14;
+        thigh.castShadow = true;
+        hipPivot.add(thigh);
+
+        const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.055, 0.28, 12), skinMat);
+        calf.position.y = -0.42;
+        calf.castShadow = true;
+        hipPivot.add(calf);
+
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.24), shoeMat);
+        shoe.position.set(0, -0.58, -0.04);
+        shoe.castShadow = true;
+        hipPivot.add(shoe);
+
+        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.136, 0.025, 0.25), soleMat);
+        sole.position.set(0, -0.62, -0.04);
+        hipPivot.add(sole);
+
+        return hipPivot;
+      }
+
+      const leftLeg = createLeg(-0.14);
+      const rightLeg = createLeg(0.14);
+      body.add(leftLeg, rightLeg);
+
+      // Upper Body Group (rotates for torso twist during swings)
+      const upperBody = new THREE.Group();
+      upperBody.position.y = 0.64;
+      body.add(upperBody);
+
+      // Athletic Torso Jersey
+      const torsoGeo = new THREE.CylinderGeometry(0.25, 0.185, 0.64, 18);
+      const torsoMat = new THREE.MeshStandardMaterial({ color: primaryHex, roughness: 0.4, metalness: 0.12 });
+      const torso = new THREE.Mesh(torsoGeo, torsoMat);
+      torso.position.y = 0.32;
+      torso.castShadow = true;
+      upperBody.add(torso);
+
+      // Jersey Shoulder Stripe / Collar Accent
+      const collarGeo = new THREE.TorusGeometry(0.13, 0.025, 10, 20);
+      const collarMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.25, roughness: 0.3 });
+      const collar = new THREE.Mesh(collarGeo, collarMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 0.64;
+      upperBody.add(collar);
+
+      // Head, Hair & Visor Band
+      const headGeo = new THREE.SphereGeometry(0.195, 22, 22);
+      const head = new THREE.Mesh(headGeo, skinMat);
+      head.position.y = 0.85;
+      head.castShadow = true;
+      upperBody.add(head);
+
+      const hairGeo = new THREE.SphereGeometry(0.202, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55);
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+      const hair = new THREE.Mesh(hairGeo, hairMat);
+      hair.position.y = 0.86;
+      hair.rotation.x = 0.15;
+      upperBody.add(hair);
+
+      const bandGeo = new THREE.CylinderGeometry(0.206, 0.206, 0.055, 22);
+      const bandMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.35 });
+      const band = new THREE.Mesh(bandGeo, bandMat);
+      band.position.y = 0.90;
+      upperBody.add(band);
+
+      // Racket Arm Pivot (Positioned on Right [+X] or Left [-X] shoulder)
+      const armPivot = new THREE.Group();
+      const sideSign = hand === 'right' ? 1 : -1;
+      armPivot.position.set(sideSign * 0.28, 0.58, 0);
+      upperBody.add(armPivot);
+
+      const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), torsoMat);
+      armPivot.add(shoulderCap);
+
+      const armGeo = new THREE.CylinderGeometry(0.058, 0.048, 0.48, 12);
+      const armMesh = new THREE.Mesh(armGeo, skinMat);
+      armMesh.position.set(0, 0.18, -0.10);
+      armMesh.rotation.x = -0.45;
+      armPivot.add(armMesh);
+
+      // Off-Arm Pivot (Non-racket arm for balance & natural posture)
+      const offArmPivot = new THREE.Group();
+      offArmPivot.position.set(-sideSign * 0.28, 0.58, 0);
+      upperBody.add(offArmPivot);
+
+      const offShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), torsoMat);
+      offArmPivot.add(offShoulder);
+
+      const offArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.44, 12), skinMat);
+      offArmMesh.position.set(0, -0.16, -0.08);
+      offArmMesh.rotation.x = 0.35;
+      offArmPivot.add(offArmMesh);
+
+      // 3D Badminton Racket (Grip + Shaft + Throat + Oval Head + Strings)
+      const racketGroup = new THREE.Group();
+      racketGroup.position.set(0, 0.38, -0.22);
+      racketGroup.rotation.x = -0.35;
+
+      const gripGeo = new THREE.CylinderGeometry(0.024, 0.026, 0.14, 10);
+      const gripMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.7 });
+      const grip = new THREE.Mesh(gripGeo, gripMat);
+      grip.position.y = 0.05;
+      racketGroup.add(grip);
+
+      const shaftGeo = new THREE.CylinderGeometry(0.015, 0.018, 0.34, 8);
+      const shaftMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.2 });
+      const shaft = new THREE.Mesh(shaftGeo, shaftMat);
+      shaft.position.y = 0.28;
+      racketGroup.add(shaft);
+
+      const headFrameGeo = new THREE.TorusGeometry(0.155, 0.017, 10, 26);
+      const headFrameMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.25, metalness: 0.65 });
+      const headFrame = new THREE.Mesh(headFrameGeo, headFrameMat);
+      headFrame.scale.set(0.84, 1.18, 1);
+      headFrame.position.y = 0.62;
+      racketGroup.add(headFrame);
+
+      const stringsGeo = new THREE.CircleGeometry(0.148, 22);
+      const stringsMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.38, side: THREE.DoubleSide });
+      const strings = new THREE.Mesh(stringsGeo, stringsMat);
+      strings.scale.set(0.84, 1.18, 1);
+      strings.position.y = 0.62;
+      racketGroup.add(strings);
+
+      armPivot.add(racketGroup);
+
+      return {
+        root,
+        body,
+        upperBody,
+        leftLeg,
+        rightLeg,
+        armPivot,
+        offArmPivot,
+        ring,
+        setHand(newHand) {
+          const s = newHand === 'right' ? 1 : -1;
+          armPivot.position.x = s * 0.28;
+          offArmPivot.position.x = -s * 0.28;
+        }
+      };
+    }
+
+    /**
+     * Builds a detailed 3D feathered shuttlecock with cork base, collar band,
+     * 14 individual feather vanes, and a spinning inner group.
+     */
+    function createShuttlecock3D() {
+      const grp = new THREE.Group();
+      const spinGroup = new THREE.Group();
+      grp.add(spinGroup);
+
+      // Cork Base (rounded front)
+      const corkGeo = new THREE.SphereGeometry(0.072, 16, 16);
+      const corkMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+      const cork = new THREE.Mesh(corkGeo, corkMat);
+      cork.position.z = 0.08;
+      spinGroup.add(cork);
+
+      // Tournament Red/Gold Collar Band
+      const collarGeo = new THREE.CylinderGeometry(0.074, 0.072, 0.035, 16);
+      const collarMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.25, roughness: 0.4 });
+      const collar = new THREE.Mesh(collarGeo, collarMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.z = 0.035;
+      spinGroup.add(collar);
+
+      // Inner Conical Skirt (soft glow core)
+      const skirtGeo = new THREE.CylinderGeometry(0.145, 0.072, 0.22, 16, 1, true);
+      const skirtMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xe0f2fe,
+        emissiveIntensity: 0.4,
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide,
+        roughness: 0.25
+      });
+      const skirt = new THREE.Mesh(skirtGeo, skirtMat);
+      skirt.rotation.x = Math.PI / 2;
+      skirt.position.z = -0.075;
+      spinGroup.add(skirt);
+
+      // 14 Individual Feather Vanes arranged in a cone
+      const featherCount = 14;
+      const featherGeo = new THREE.BoxGeometry(0.024, 0.006, 0.23);
+      const featherMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xf0f9ff,
+        emissiveIntensity: 0.35,
+        roughness: 0.3
+      });
+
+      for (let i = 0; i < featherCount; i++) {
+        const angle = (i / featherCount) * Math.PI * 2;
+        const pivot = new THREE.Group();
+        pivot.rotation.z = angle;
+
+        const feather = new THREE.Mesh(featherGeo, featherMat);
+        feather.position.set(0, 0.105, -0.075);
+        feather.rotation.x = -0.34; // Flare outward toward the back
+        pivot.add(feather);
+        spinGroup.add(pivot);
+      }
+
+      // Structural Feather Thread Ring
+      const threadGeo = new THREE.TorusGeometry(0.11, 0.006, 8, 24);
+      const threadMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 });
+      const threadRing = new THREE.Mesh(threadGeo, threadMat);
+      threadRing.position.z = -0.08;
+      spinGroup.add(threadRing);
+
+      grp.userData.spinGroup = spinGroup;
+      return grp;
+    }
+
+    function initThreeScene() {
+      if (typeof THREE === 'undefined' || !canvas) return;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x090d16);
+      scene.fog = new THREE.FogExp2(0x090d16, 0.022);
+
+      camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      // Studio & BWF Arena Lighting
+      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 0.85);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.05);
+      dirLight.position.set(6, 14, 8);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 1;
+      dirLight.shadow.camera.far = 35;
+      const d = 9;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      const rimLight = new THREE.PointLight(0x38bdf8, 0.65, 28);
+      rimLight.position.set(-7, 6, -8);
+      scene.add(rimLight);
+
+      // Stadium Surround Floor & Perimeter LED Trim
+      const arenaFloorGeo = new THREE.PlaneGeometry(34, 42);
+      const arenaFloorMat = new THREE.MeshStandardMaterial({ color: 0x070c16, roughness: 0.85 });
+      const arenaFloor = new THREE.Mesh(arenaFloorGeo, arenaFloorMat);
+      arenaFloor.rotation.x = -Math.PI / 2;
+      arenaFloor.position.y = -0.01;
+      arenaFloor.receiveShadow = true;
+      scene.add(arenaFloor);
+
+      // BWF Court Mat Plane
+      const courtGeo = new THREE.PlaneGeometry(COURT_W + 0.72, COURT_L + 0.90);
+      const courtMat = new THREE.MeshStandardMaterial({
+        map: createCourtCanvasTexture(),
+        roughness: 0.65,
+        metalness: 0.05
+      });
+      courtMesh = new THREE.Mesh(courtGeo, courtMat);
+      courtMesh.rotation.x = -Math.PI / 2;
+      courtMesh.receiveShadow = true;
+      scene.add(courtMesh);
+
+      // Glowing Arena Perimeter Trim
+      const trimGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(COURT_W + 1.1, 0.04, COURT_L + 1.3));
+      const trimMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 });
+      scene.add(new THREE.LineSegments(trimGeo, trimMat));
+
+      // 3D Net, Top Tape, Tension Cable & Metallic Gold Posts
+      const netGeo = new THREE.PlaneGeometry(COURT_W + 0.24, NET_H);
+      const netMat = new THREE.MeshBasicMaterial({
+        map: createNetTexture(),
+        transparent: true,
+        side: THREE.DoubleSide
+      });
+      const netMesh = new THREE.Mesh(netGeo, netMat);
+      netMesh.position.set(0, NET_H / 2, 0);
+      scene.add(netMesh);
+
+      // 3D Top Tape Bar & Tension Cable
+      const topTapeGeo = new THREE.BoxGeometry(COURT_W + 0.24, 0.055, 0.025);
+      const topTapeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+      const topTape = new THREE.Mesh(topTapeGeo, topTapeMat);
+      topTape.position.set(0, NET_H - 0.025, 0);
+      topTape.castShadow = true;
+      scene.add(topTape);
+
+      const cableGeo = new THREE.CylinderGeometry(0.008, 0.008, COURT_W + 0.36, 8);
+      const cableMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.2 });
+      const cable = new THREE.Mesh(cableGeo, cableMat);
+      cable.rotation.z = Math.PI / 2;
+      cable.position.set(0, NET_H, 0);
+      scene.add(cable);
+
+      const postGeo = new THREE.CylinderGeometry(0.05, 0.06, NET_H + 0.08, 14);
+      const postMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.78, roughness: 0.22 });
+      const baseGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.05, 16);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.4 });
+      const capGeo = new THREE.SphereGeometry(0.06, 12, 12);
+
+      [-1, 1].forEach((side) => {
+        const xPos = side * (COURT_W / 2 + 0.16);
+        const post = new THREE.Mesh(postGeo, postMat);
+        post.position.set(xPos, (NET_H + 0.08) / 2, 0);
+        post.castShadow = true;
+        scene.add(post);
+
+        const base = new THREE.Mesh(baseGeo, baseMat);
+        base.position.set(xPos, 0.025, 0);
+        base.receiveShadow = true;
+        scene.add(base);
+
+        const cap = new THREE.Mesh(capGeo, postMat);
+        cap.position.set(xPos, NET_H + 0.08, 0);
+        scene.add(cap);
+      });
+
+      // Players: Opponent (Top, facing +Z) & You (Bottom, facing -Z)
+      oppRig = createBadmintonPlayer3D(0xe11d48, 0xfda4af, 'left');
+      oppRig.root.rotation.y = Math.PI;
+      scene.add(oppRig.root);
+
+      youRig = createBadmintonPlayer3D(0x0284c7, 0x38bdf8, 'right');
+      scene.add(youRig.root);
+
+      // Floating Player Sprites
+      oppLabelSprite = createTextBadgeSprite('ĐT • Sẵn sàng', 'rgba(15, 23, 42, 0.88)', '#fb7185', '#fecdd3');
+      youLabelSprite = createTextBadgeSprite('BẠN • Sẵn sàng', 'rgba(15, 23, 42, 0.88)', '#38bdf8', '#bae6fd');
+      scene.add(oppLabelSprite, youLabelSprite);
+
+      // 3D Shuttlecock & Ground Shadow
+      shuttleGroup = createShuttlecock3D();
+      scene.add(shuttleGroup);
+
+      const sShadGeo = new THREE.CircleGeometry(0.22, 16);
+      const sShadMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42 });
+      shuttleShadowMesh = new THREE.Mesh(sShadGeo, sShadMat);
+      shuttleShadowMesh.rotation.x = -Math.PI / 2;
+      shuttleShadowMesh.position.y = 0.018;
+      scene.add(shuttleShadowMesh);
+
+      // 3D Shuttle Trajectory Trail Line
+      shuttleTrailGeo = new THREE.BufferGeometry();
+      const maxPts = 24;
+      shuttleTrailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxPts * 3), 3));
+      const trailMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
+      shuttleTrailLine = new THREE.Line(shuttleTrailGeo, trailMat);
+      shuttleTrailLine.frustumCulled = false;
+      scene.add(shuttleTrailLine);
+
+      // Landing Target Ripple Ring
+      const ripGeo = new THREE.RingGeometry(0.18, 0.30, 28);
+      const ripMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.8 });
+      landingRingMesh = new THREE.Mesh(ripGeo, ripMat);
+      landingRingMesh.rotation.x = -Math.PI / 2;
+      landingRingMesh.position.y = 0.025;
+      scene.add(landingRingMesh);
+
+      // Tactical Recovery Lines & Target Rings
+      const createRecLine = (hex) => {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+        const m = new THREE.LineDashedMaterial({ color: hex, dashSize: 0.25, gapSize: 0.16, transparent: true, opacity: 0.85 });
+        const l = new THREE.Line(g, m);
+        l.frustumCulled = false;
+        scene.add(l);
+        return l;
+      };
+      oppRecoveryLine = createRecLine(0xfda4af);
+      youRecoveryLine = createRecLine(0x7dd3fc);
+
+      const createRecRing = (hex) => {
+        const g = new THREE.RingGeometry(0.24, 0.33, 24);
+        const m = new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide, transparent: true, opacity: 0.75 });
+        const r = new THREE.Mesh(g, m);
+        r.rotation.x = -Math.PI / 2;
+        r.position.y = 0.024;
+        scene.add(r);
+        return r;
+      };
+      oppRecoveryTargetRing = createRecRing(0xfda4af);
+      youRecoveryTargetRing = createRecRing(0x7dd3fc);
+
+      setupCameraOrbitControls();
+      fitCanvasToViewport();
+    }
+
+    function setCameraPreset(preset) {
+      state.cameraPreset = preset;
+      if (preset === 'broadcast') {
+        state.targetCamTheta = 0;
+        state.targetCamPhi = 0.76;
+        state.targetCamRadius = 15.6;
+      } else if (preset === 'top') {
+        state.targetCamTheta = 0;
+        state.targetCamPhi = 0.14;
+        state.targetCamRadius = 17.5;
+      } else if (preset === 'low') {
+        state.targetCamTheta = 0.34;
+        state.targetCamPhi = 1.16;
+        state.targetCamRadius = 13.8;
+      }
+
+      document.querySelectorAll('.cam-btn').forEach(btn => {
+        const active = btn.id === `cam-${preset}`;
+        btn.className = active
+          ? 'cam-btn px-2 py-0.5 rounded text-[9.5px] font-bold bg-[#38bdf8] text-slate-950 transition'
+          : 'cam-btn px-2 py-0.5 rounded text-[9.5px] font-bold text-slate-300 hover:text-white transition';
+      });
+    }
+
+    function setupCameraOrbitControls() {
+      let isDragging = false;
+      let prevX = 0;
+      let prevY = 0;
+
+      canvas.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        prevX = e.clientX;
+        prevY = e.clientY;
+      });
+
+      window.addEventListener('mouseup', () => {
+        isDragging = false;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevX;
+        const dy = e.clientY - prevY;
+        prevX = e.clientX;
+        prevY = e.clientY;
+
+        state.targetCamTheta -= dx * 0.0075;
+        state.targetCamPhi = Math.max(0.12, Math.min(1.36, state.targetCamPhi - dy * 0.0065));
+      });
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.targetCamRadius = Math.max(9.5, Math.min(23, state.targetCamRadius + e.deltaY * 0.008));
+      }, { passive: false });
+
+      // Touch drag support
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          isDragging = true;
+          prevX = e.touches[0].clientX;
+          prevY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (!isDragging || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - prevX;
+        const dy = e.touches[0].clientY - prevY;
+        prevX = e.touches[0].clientX;
+        prevY = e.touches[0].clientY;
+
+        state.targetCamTheta -= dx * 0.0085;
+        state.targetCamPhi = Math.max(0.12, Math.min(1.36, state.targetCamPhi - dy * 0.0075));
+      }, { passive: true });
+
+      canvas.addEventListener('touchend', () => {
+        isDragging = false;
+      });
+    }
+
+    function fitCanvasToViewport() {
+      const wrapper = document.getElementById('court-wrapper');
+      if (!wrapper || !renderer || !camera) return;
+      const rect = wrapper.getBoundingClientRect();
+      const w = Math.max(240, Math.floor(rect.width));
+      const h = Math.max(280, Math.floor(rect.height));
+
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+
+    const resizeObserver = new ResizeObserver(() => {
+      fitCanvasToViewport();
+    });
+    resizeObserver.observe(document.getElementById('court-wrapper'));
+
+    // =========================================================================
+    // 10. ANIMATION LOOP (DELTA-TIME WITH 3D RECOVERY & SPLIT-STEP)
+    // =========================================================================
+    let lastTimestamp = null;
+
+    function updateSimulation(dt) {
+      // Smoothly damp camera orbit even while paused so user can inspect 3D angles anytime
+      const camLerp = Math.min(1, dt * 8);
+      state.camTheta += (state.targetCamTheta - state.camTheta) * camLerp;
+      state.camPhi += (state.targetCamPhi - state.camPhi) * camLerp;
+      state.camRadius += (state.targetCamRadius - state.camRadius) * camLerp;
+
+      if (camera) {
+        const cx = state.camRadius * Math.sin(state.camPhi) * Math.sin(state.camTheta);
+        const cy = state.camRadius * Math.cos(state.camPhi);
+        const cz = state.camRadius * Math.sin(state.camPhi) * Math.cos(state.camTheta) + 0.6;
+        camera.position.set(cx, cy, cz);
+        camera.lookAt(0, 0.45, -0.35);
+      }
+
+      if (state.isPaused) {
+        state.youSpeedNorm = 0;
+        state.oppSpeedNorm = 0;
+        return;
+      }
+      const rally = getCurrentRally();
+      if (!rally || !rally.steps[state.activeStepIdx]) return;
+
+      const step = rally.steps[state.activeStepIdx];
+      const meta = SHOT_META[step.type] || SHOT_META.clear;
+      const fromPt = COURT_POINTS[step.from];
+      const toPt = COURT_POINTS[step.to];
+
+      // Decay swing timers & expand landing ripple
+      state.youSwingTimer = Math.max(0, state.youSwingTimer - dt * 3.2);
+      state.oppSwingTimer = Math.max(0, state.oppSwingTimer - dt * 3.2);
+      state.landingRipple.progress = Math.min(1, state.landingRipple.progress + dt * 1.1);
+
+      const prevYouX = state.youPos.x;
+      const prevYouY = state.youPos.y;
+      const prevOppX = state.oppPos.x;
+      const prevOppY = state.oppPos.y;
+
+      if (state.phase === 'flight') {
+        const flightDuration = meta.baseDur / state.playbackSpeed;
+        state.phaseElapsed += dt;
+        const t = Math.min(1, state.phaseElapsed / flightDuration);
+
+        // Interpolate shuttle X, Y and net-clearing parabolic altitude
+        const sx = fromPt.x + (toPt.x - fromPt.x) * t;
+        const sy = fromPt.y + (toPt.y - fromPt.y) * t;
+        const hMeters = computeShuttleHeightMeters(fromPt, toPt, step, t);
+        const sz = (hMeters - 0.25) / 3.85;
+
+        state.shuttlePos = { x: sx, y: sy, z: sz };
+        state.shuttleTrail.push({ x: sx, y: sy, z: sz });
+        if (state.shuttleTrail.length > 22) state.shuttleTrail.shift();
+
+        // Step 2: Shuttle launches first, then players react and move
+        const reactT = (step.type === 'smash' || step.type === 'drive') ? 0.20 : 0.25;
+        const hitterIsYou = step.hitter === 'you';
+        const recvPos = hitterIsYou ? state.oppPos : state.youPos;
+        const recvStart = hitterIsYou ? state.oppStartPos : state.youStartPos;
+        const recvTarget = hitterIsYou ? state.oppTarget : state.youTarget;
+        const hitterPos = hitterIsYou ? state.youPos : state.oppPos;
+        const hitterTarget = hitterIsYou ? state.youTarget : state.oppTarget;
+
+        if (t >= reactT) {
+          const moveU = Math.min(1, (t - reactT) / (1 - reactT));
+          const ease = moveU < 0.5
+            ? 2 * moveU * moveU
+            : 1 - Math.pow(-2 * moveU + 2, 2) / 2;
+          recvPos.x = recvStart.x + (recvTarget.x - recvStart.x) * ease;
+          recvPos.y = recvStart.y + (recvTarget.y - recvStart.y) * ease;
+        }
+
+        if (t >= 0.20) {
+          const recLerp = Math.min(1, dt * 2.5 * state.playbackSpeed);
+          hitterPos.x += (hitterTarget.x - hitterPos.x) * recLerp;
+          hitterPos.y += (hitterTarget.y - hitterPos.y) * recLerp;
+        }
+
+        if (t >= 1) {
+          // Enter tactical recovery & split-step reading pause
+          state.phase = 'recover_pause';
+          state.phaseElapsed = 0;
+          updateLiveCalloutUI(step, true);
+        }
+      } else if (state.phase === 'recover_pause') {
+        const settleLerp = Math.min(1, dt * 3.8 * state.playbackSpeed);
+        state.youPos.x += (state.youTarget.x - state.youPos.x) * settleLerp;
+        state.youPos.y += (state.youTarget.y - state.youPos.y) * settleLerp;
+        state.oppPos.x += (state.oppTarget.x - state.oppPos.x) * settleLerp;
+        state.oppPos.y += (state.oppTarget.y - state.oppPos.y) * settleLerp;
+
+        const pauseDuration = 0.72 / state.playbackSpeed;
+        state.phaseElapsed += dt;
+
+        if (state.phaseElapsed >= pauseDuration) {
+          if (state.stepOnceMode) {
+            state.stepOnceMode = false;
+            state.isPaused = true;
+            updatePauseBtnUI();
+            return;
+          }
+
+          const nextIdx = state.activeStepIdx + 1;
+          if (nextIdx < rally.steps.length) {
+            setupStepMotion(nextIdx);
+          } else if (state.playAllQueue && state.activeRallyIndex < 9) {
+            const nextRally = state.activeRallyIndex + 1;
+            state.activeRallyIndex = nextRally;
+            state.watchedSet.add(nextRally);
+            document.getElementById('watched-status-pill').textContent = `Đã xem: ${Math.min(10, state.watchedSet.size)}/10`;
+            updateRallyButtonsUI();
+            setupStepMotion(0);
+          } else {
+            state.playAllQueue = false;
+            setupStepMotion(0);
+          }
+        }
+      }
+
+      const safeDt = Math.max(dt, 0.001);
+      state.youSpeedNorm = Math.hypot(state.youPos.x - prevYouX, state.youPos.y - prevYouY) / safeDt;
+      state.oppSpeedNorm = Math.hypot(state.oppPos.x - prevOppX, state.oppPos.y - prevOppY) / safeDt;
+    }
+
+    function updateRecoveryLine3D(lineObj, ringObj, posNorm, targetNorm, visible) {
+      if (!lineObj || !ringObj) return;
+      const curW = normToWorld(posNorm);
+      const tgtW = normToWorld(targetNorm);
+      const dist = Math.hypot(tgtW.x - curW.x, tgtW.z - curW.z);
+
+      const show = visible && dist > 0.25;
+      lineObj.visible = show;
+      ringObj.visible = show;
+
+      if (show) {
+        const arr = lineObj.geometry.attributes.position.array;
+        arr[0] = curW.x; arr[1] = 0.04; arr[2] = curW.z;
+        arr[3] = tgtW.x; arr[4] = 0.04; arr[5] = tgtW.z;
+        lineObj.geometry.attributes.position.needsUpdate = true;
+        lineObj.computeLineDistances();
+
+        ringObj.position.set(tgtW.x, 0.024, tgtW.z);
+      }
+    }
+
+    function animatePlayerRig(rig, posNorm, speedNorm, swingTimer, isSplitStep, splitProgress, shotType, isOpponent, nowSec) {
+      const worldPos = normToWorld(posNorm);
+      rig.root.position.set(worldPos.x, 0, worldPos.z);
+      rig.root.rotation.y = isOpponent ? Math.PI : 0;
+
+      // Actual movement velocity drives footwork stride & forward sprint lean
+      const isMoving = speedNorm > 0.04;
+      const moveIntensity = Math.min(1, speedNorm * 1.9);
+
+      const stridePhase = nowSec * 14;
+      const legSwing = isMoving ? Math.sin(stridePhase) * 0.55 * moveIntensity : 0;
+      rig.leftLeg.rotation.x = legSwing;
+      rig.rightLeg.rotation.x = -legSwing;
+
+      // Split-step hop + ready stance breathing bob + running bounce
+      const hop = isSplitStep ? Math.abs(Math.sin(splitProgress * Math.PI * 2)) * 0.16 : 0;
+      const runBob = isMoving ? Math.abs(Math.sin(stridePhase)) * 0.045 * moveIntensity : 0;
+      const idleBob = Math.sin(nowSec * 3.6 + (isOpponent ? 1.5 : 0)) * 0.015;
+      rig.body.position.y = hop + runBob + idleBob;
+
+      // Forward lean when sprinting or split-stepping
+      rig.body.rotation.x = isMoving ? 0.12 * moveIntensity : (isSplitStep ? 0.08 : 0.03);
+
+      // Multi-axis swing animation & torso rotation
+      if (swingTimer > 0) {
+        const swingCurve = Math.sin(swingTimer * Math.PI);
+        const isOverhead = shotType === 'smash' || shotType === 'clear';
+        rig.armPivot.rotation.x = isOverhead ? -swingCurve * 1.65 : -swingCurve * 1.15;
+        rig.armPivot.rotation.z = -swingCurve * 0.35;
+        rig.upperBody.rotation.y = swingCurve * 0.42;
+        rig.offArmPivot.rotation.x = swingCurve * 0.65;
+        rig.offArmPivot.rotation.z = swingCurve * 0.25;
+      } else {
+        rig.armPivot.rotation.x = isMoving ? -legSwing * 0.35 : -0.15;
+        rig.armPivot.rotation.z = 0;
+        rig.upperBody.rotation.y = 0;
+        rig.offArmPivot.rotation.x = isMoving ? legSwing * 0.35 : 0.1;
+        rig.offArmPivot.rotation.z = 0;
+      }
+    }
+
+    function renderFrame() {
+      if (!renderer || !scene || !camera) return;
+
+      const rally = getCurrentRally();
+      const step = rally && rally.steps[state.activeStepIdx];
+      const meta = step ? (SHOT_META[step.type] || SHOT_META.clear) : SHOT_META.clear;
+      const isRecovering = state.phase === 'recover_pause';
+      const splitProgress = isRecovering
+        ? Math.min(1, state.phaseElapsed / (0.72 / state.playbackSpeed))
+        : 0;
+      const nowSec = performance.now() * 0.001;
+      const shotType = step ? step.type : 'clear';
+
+      // Update Opponent 3D Rig
+      if (oppRig && state.opponent) {
+        oppRig.setHand(state.opponent.hand);
+        animatePlayerRig(
+          oppRig,
+          state.oppPos,
+          state.oppSpeedNorm,
+          state.oppSwingTimer,
+          isRecovering && step && step.hitter === 'opp',
+          splitProgress,
+          shotType,
+          true,
+          nowSec
+        );
+      }
+
+      // Update Player ("Bạn") 3D Rig
+      if (youRig) {
+        animatePlayerRig(
+          youRig,
+          state.youPos,
+          state.youSpeedNorm,
+          state.youSwingTimer,
+          isRecovering && step && step.hitter === 'you',
+          splitProgress,
+          shotType,
+          false,
+          nowSec
+        );
+      }
+
+      // Update Floating Tactical Sprites
+      if (oppLabelSprite && oppRig) {
+        const oppText = (state.showRecoveryVectors && step && step.hitter === 'opp')
+          ? `ĐT • ${state.oppActionTag}`
+          : 'ĐỐI THỦ';
+        if (oppText !== lastOppLabelText) {
+          updatePlayerBadgeSprite(oppLabelSprite, oppText, 'rgba(15, 23, 42, 0.88)', '#fb7185', '#fecdd3');
+          lastOppLabelText = oppText;
+        }
+        oppLabelSprite.position.set(oppRig.root.position.x, 2.05, oppRig.root.position.z);
+      }
+
+      if (youLabelSprite && youRig) {
+        const youText = (state.showRecoveryVectors && step && step.hitter === 'you')
+          ? `BẠN • ${state.youActionTag}`
+          : 'BẠN';
+        if (youText !== lastYouLabelText) {
+          updatePlayerBadgeSprite(youLabelSprite, youText, 'rgba(15, 23, 42, 0.88)', '#38bdf8', '#bae6fd');
+          lastYouLabelText = youText;
+        }
+        youLabelSprite.position.set(youRig.root.position.x, 2.05, youRig.root.position.z);
+      }
+
+      // Update 3D Tactical Recovery Lines
+      updateRecoveryLine3D(oppRecoveryLine, oppRecoveryTargetRing, state.oppPos, state.oppTarget, state.showRecoveryVectors);
+      updateRecoveryLine3D(youRecoveryLine, youRecoveryTargetRing, state.youPos, state.youTarget, state.showRecoveryVectors);
+
+      // Update 3D Shuttlecock, Altitude & Velocity Orientation
+      if (shuttleGroup && shuttleShadowMesh) {
+        const shW = normToWorld(state.shuttlePos);
+        const altitude = 0.25 + state.shuttlePos.z * 3.85;
+        shuttleGroup.position.set(shW.x, altitude, shW.z);
+
+        // Orient shuttlecock along trajectory tangent
+        if (state.shuttleTrail.length >= 2) {
+          const prev = state.shuttleTrail[state.shuttleTrail.length - 2];
+          const prevW = normToWorld(prev);
+          const prevAlt = 0.25 + prev.z * 3.85;
+          shuttleGroup.lookAt(
+            shW.x + (shW.x - prevW.x),
+            altitude + (altitude - prevAlt),
+            shW.z + (shW.z - prevW.z)
+          );
+        }
+
+        // Axial spin during flight (faster on smash/drive)
+        if (shuttleGroup.userData.spinGroup && state.phase === 'flight') {
+          const spinRate = (shotType === 'smash' || shotType === 'drive') ? 28 : 16;
+          shuttleGroup.userData.spinGroup.rotation.z = nowSec * spinRate;
+        }
+
+        // Ground shadow scales & fades inversely with height
+        shuttleShadowMesh.position.set(shW.x, 0.018, shW.z);
+        const shadScale = Math.max(0.42, 1.15 - state.shuttlePos.z * 0.72);
+        shuttleShadowMesh.scale.set(shadScale, shadScale, 1);
+        shuttleShadowMesh.material.opacity = Math.max(0.18, 0.55 - state.shuttlePos.z * 0.32);
+      }
+
+      // Update 3D Trajectory Ribbon Line
+      if (shuttleTrailLine && shuttleTrailGeo) {
+        shuttleTrailLine.material.color.set(meta.color);
+        const posArr = shuttleTrailGeo.attributes.position.array;
+        const count = state.shuttleTrail.length;
+        if (count > 1) {
+          for (let i = 0; i < 24; i++) {
+            const pt = state.shuttleTrail[Math.min(i, count - 1)];
+            const wPt = normToWorld(pt);
+            posArr[i * 3] = wPt.x;
+            posArr[i * 3 + 1] = 0.25 + pt.z * 3.85;
+            posArr[i * 3 + 2] = wPt.z;
+          }
+          shuttleTrailGeo.setDrawRange(0, count);
+          shuttleTrailGeo.attributes.position.needsUpdate = true;
+        } else {
+          shuttleTrailGeo.setDrawRange(0, 0);
+        }
+      }
+
+      // Update Landing Target Ripple Ring
+      if (landingRingMesh) {
+        const ripW = normToWorld(state.landingRipple);
+        landingRingMesh.position.set(ripW.x, 0.025, ripW.z);
+        landingRingMesh.material.color.set(state.landingRipple.color);
+        const p = state.landingRipple.progress;
+        const sc = 0.6 + p * 1.4;
+        landingRingMesh.scale.set(sc, sc, 1);
+        landingRingMesh.material.opacity = Math.max(0, (1 - p) * 0.85);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    function animationLoop(timestamp) {
+      if (lastTimestamp === null) lastTimestamp = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      updateSimulation(dt);
+      renderFrame();
+      requestAnimationFrame(animationLoop);
+    }
+
+    // =========================================================================
+    // 11. INITIALIZE ON WINDOW LOAD
+    // =========================================================================
+    window.onload = function () {
+      initCustomModal();
+      renderTacticalLessons();
+      initThreeScene();
+      selectLegendPlayer('lindan');
+      requestAnimationFrame(animationLoop);
+    };
+  </script>
+</body>
+</html>
