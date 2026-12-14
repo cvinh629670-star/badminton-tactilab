@@ -183,17 +183,17 @@
         </div>
       </div>
 
-      <!-- 3-Shot Feed Card -->
+      <!-- Dynamic Rally Shot Feed Card (1-20 shots) -->
       <div class="flex-1 min-h-[160px] lg:min-h-0 bg-[#111827] border border-[#1f2937] rounded-xl p-2 flex flex-col overflow-hidden">
         <div class="flex items-center justify-between mb-1 shrink-0">
           <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
             <span class="w-1.5 h-1.5 rounded-full bg-[#38bdf8] animate-pulse"></span>
-            Nhật Ký 4 Nhịp Cầu
+            <span id="feed-panel-title">Nhật Ký Pha Cầu</span>
           </span>
           <span id="feed-rally-tag" class="text-[9.5px] font-mono-tech text-[#38bdf8] bg-[#38bdf8]/10 px-1.5 py-0.5 rounded">Cầu 1/10</span>
         </div>
 
-        <div id="shot-feed-container" class="flex-1 min-h-0 flex flex-col justify-between gap-1 overflow-y-auto thin-scroll pr-0.5">
+        <div id="shot-feed-container" class="flex-1 min-h-0 flex flex-col gap-1 overflow-y-auto thin-scroll pr-0.5">
           <!-- Populated dynamically with compact shot cards -->
         </div>
       </div>
@@ -896,22 +896,91 @@
     // 3. SHOT AUDIO ASSET & WEB AUDIO OUTCOME CHIME
     // =========================================================================
     let audioCtx = null;
-    const shotAudio = new Audio('badminton-hit.mp3');
-    shotAudio.preload = 'auto';
-    shotAudio.volume = 1;
-    let shotAudioStopTimer = null;
-    shotAudio.addEventListener('error', () => {
-      console.error('Không tải được âm thanh đánh cầu: badminton-hit.mp3');
+    const SHOT_AUDIO_SOURCES = [
+      'hit-01.mp3', 'hit-02.mp3', 'hit-03.mp3', 'hit-04.mp3',
+      'hit-05.mp3', 'hit-06.mp3', 'hit-07.mp3', 'hit-08.mp3',
+      'hit-09.mp3', 'hit-10.mp3', 'hit-11.mp3'
+    ];
+    const SHOT_AUDIO_SAMPLES = SHOT_AUDIO_SOURCES.map((src) => {
+      const sample = new Audio(src);
+      sample.preload = 'auto';
+      sample.volume = 1;
+      sample.addEventListener('error', () => {
+        console.error(`Không tải được âm thanh đánh cầu: ${src}`);
+      });
+      return sample;
     });
+    let activeShotAudio = null;
+    let lastShotSampleIndex = -1;
+    let shotAudioStopTimer = null;
 
-    function playShotSound() {
+    function playSmashSound() {
+      if (!state.audioEnabled) return;
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch((err) => {
+            console.error('Không thể bật âm thanh smash.', err);
+          });
+        }
+
+        const now = audioCtx.currentTime;
+        const body = audioCtx.createOscillator();
+        const bodyGain = audioCtx.createGain();
+        body.type = 'sine';
+        body.frequency.setValueAtTime(190, now);
+        body.frequency.exponentialRampToValueAtTime(55, now + 0.14);
+        bodyGain.gain.setValueAtTime(0.34, now);
+        bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        body.connect(bodyGain);
+        bodyGain.connect(audioCtx.destination);
+        body.start(now);
+        body.stop(now + 0.15);
+
+        const noiseBuffer = audioCtx.createBuffer(1, Math.ceil(audioCtx.sampleRate * 0.07), audioCtx.sampleRate);
+        const noiseData = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < noiseData.length; i++) {
+          noiseData[i] = (Math.random() * 2 - 1) * (1 - i / noiseData.length);
+        }
+        const snap = audioCtx.createBufferSource();
+        const snapFilter = audioCtx.createBiquadFilter();
+        const snapGain = audioCtx.createGain();
+        snap.buffer = noiseBuffer;
+        snapFilter.type = 'highpass';
+        snapFilter.frequency.setValueAtTime(1250, now);
+        snapGain.gain.setValueAtTime(0.24, now);
+        snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        snap.connect(snapFilter);
+        snapFilter.connect(snapGain);
+        snapGain.connect(audioCtx.destination);
+        snap.start(now);
+        snap.stop(now + 0.08);
+      } catch (err) {
+        console.error('Không phát được âm thanh smash.', err);
+      }
+    }
+
+    function playShotSound(type) {
       if (!state.audioEnabled) return;
       if (shotAudioStopTimer !== null) {
         clearTimeout(shotAudioStopTimer);
       }
-      shotAudio.pause();
-      shotAudio.currentTime = 0.85;
-      const playback = shotAudio.play();
+      if (activeShotAudio) {
+        activeShotAudio.pause();
+        activeShotAudio.currentTime = 0;
+      }
+
+      let sampleIndex = Math.floor(Math.random() * SHOT_AUDIO_SAMPLES.length);
+      if (SHOT_AUDIO_SAMPLES.length > 1 && sampleIndex === lastShotSampleIndex) {
+        sampleIndex = (sampleIndex + 1 + Math.floor(Math.random() * (SHOT_AUDIO_SAMPLES.length - 1))) % SHOT_AUDIO_SAMPLES.length;
+      }
+      lastShotSampleIndex = sampleIndex;
+      activeShotAudio = SHOT_AUDIO_SAMPLES[sampleIndex];
+      activeShotAudio.currentTime = 0;
+      const playback = activeShotAudio.play();
       if (playback && typeof playback.catch === 'function') {
         playback.catch((err) => {
           if (err.name !== 'NotAllowedError' && err.name !== 'AbortError') {
@@ -920,10 +989,14 @@
         });
       }
       shotAudioStopTimer = window.setTimeout(() => {
-        shotAudio.pause();
-        shotAudio.currentTime = 0;
+        activeShotAudio.pause();
+        activeShotAudio.currentTime = 0;
+        activeShotAudio = null;
         shotAudioStopTimer = null;
-      }, 350);
+      }, 400);
+      if (type === 'smash') {
+        playSmashSound();
+      }
     }
 
     function playOutcomeChime(isWin) {
@@ -1254,6 +1327,65 @@
         ]
       };
 
+      // Scale each observation rally to a dynamic length between 1 and 20 shots
+      const oppRearZones = [c.fhRear, c.bhRear, 'opp_top_center'];
+      const oppMidZones = [c.fhMid, c.bhMid, 'opp_mid_center'];
+      const oppNetZones = [c.fhNet, c.bhNet, 'opp_net_center'];
+      const youRearZones = ['you_bot_left', 'you_bot_right', 'you_bot_center'];
+      const youMidZones = ['you_mid_left', 'you_mid_right', 'you_mid_center'];
+      const youNetZones = ['you_net_left', 'you_net_right', 'you_net_center'];
+
+      const SHOT_PROFILES = {
+        clear: { kmhMin: 155, kmhSpan: 40, arc: 0.90, labels: ['phông sâu cuối sân', 'đẩy bổng ép góc sau', 'hất sâu giãn đội hình'] },
+        drop:  { kmhMin: 118, kmhSpan: 42, arc: 0.36, labels: ['bỏ nhỏ chéo sân', 'cắt cầu sát lưới', 'chém nhẹ kéo lên lưới'] },
+        net:   { kmhMin: 84,  kmhSpan: 28, arc: 0.30, labels: ['gài lưới sát băng trắng', 'trả lưới tinh tế', 'bỏ nhỏ giữ nhịp trên lưới'] },
+        drive: { kmhMin: 205, kmhSpan: 45, arc: 0.22, labels: ['phản tạt ngang tốc độ cao', 'đẩy cầu thẳng dọc biên', 'block nhanh khóa trung lộ'] },
+        smash: { kmhMin: 278, kmhSpan: 55, arc: 0.24, labels: ['bật nhảy đập tấn công uy lực', 'đập chéo góc gắt', 'dứt điểm tốc độ cao'] }
+      };
+
+      rallies.forEach((rally) => {
+        const targetLen = 1 + Math.floor(Math.random() * 20);
+        if (targetLen <= rally.steps.length) {
+          rally.steps = rally.steps.slice(0, targetLen);
+          return;
+        }
+
+        while (rally.steps.length < targetLen) {
+          const prev = rally.steps[rally.steps.length - 1];
+          const hitter = prev.hitter === 'you' ? 'opp' : 'you';
+          const from = prev.to;
+          const isFromNet = /net/i.test(from);
+          const isFromRear = /top|bot/i.test(from);
+
+          const typePool = isFromNet
+            ? ['net', 'clear', 'drive']
+            : (isFromRear ? ['clear', 'drop', 'smash'] : ['drive', 'smash', 'drop', 'clear']);
+          const type = typePool[Math.floor(Math.random() * typePool.length)];
+
+          let toPool;
+          if (hitter === 'you') {
+            toPool = type === 'clear' ? oppRearZones : ((type === 'drop' || type === 'net') ? oppNetZones : (type === 'drive' ? oppMidZones : [...oppMidZones, c.fhRear, c.bhRear]));
+          } else {
+            toPool = type === 'clear' ? youRearZones : ((type === 'drop' || type === 'net') ? youNetZones : (type === 'drive' ? youMidZones : [...youMidZones, 'you_bot_left', 'you_bot_right']));
+          }
+          const to = toPool[Math.floor(Math.random() * toPool.length)];
+          const prof = SHOT_PROFILES[type];
+          const kmh = prof.kmhMin + Math.floor(Math.random() * prof.kmhSpan);
+          const phrase = prof.labels[Math.floor(Math.random() * prof.labels.length)];
+          const actor = hitter === 'you' ? 'Bạn' : opp.shortName || 'ĐT';
+
+          rally.steps.push({
+            hitter,
+            from,
+            to,
+            type,
+            kmh,
+            arc: prof.arc,
+            note: `Nhịp ${rally.steps.length + 1}: ${actor} ${phrase}.`
+          });
+        }
+      });
+
       return rallies;
     }
 
@@ -1431,7 +1563,7 @@
 
       const startH = computeShuttleHeightMeters(fromPt, toPt, step, 0);
       state.shuttlePos = { x: fromPt.x, y: fromPt.y, z: (startH - 0.25) / 3.85 };
-      playShotSound();
+      playShotSound(step.type);
       updateLiveCalloutUI(step, false);
       renderCompactShotFeed();
     }
@@ -1587,8 +1719,13 @@
       if (!container || !rally) return;
 
       tag.textContent = state.activeRallyIndex === 10
-        ? 'Thực chiến'
-        : `Cầu ${state.activeRallyIndex + 1}/10`;
+        ? `Thực chiến • ${rally.steps.length} nhịp`
+        : `Cầu ${state.activeRallyIndex + 1}/10 • ${rally.steps.length} nhịp`;
+
+      const titleEl = document.getElementById('feed-panel-title');
+      if (titleEl) {
+        titleEl.textContent = `Nhật Ký Pha Cầu (${rally.steps.length} Nhịp)`;
+      }
 
       container.innerHTML = '';
       rally.steps.forEach((step, idx) => {
@@ -1601,8 +1738,8 @@
           setupStepMotion(idx);
         };
         card.className = isCurrent
-          ? 'cursor-pointer p-1.5 rounded-lg bg-[#1e293b] border border-[#38bdf8] transition flex flex-col gap-0.5'
-          : 'cursor-pointer p-1.5 rounded-lg bg-[#090d16] hover:bg-slate-900 border border-[#1f2937] transition flex flex-col gap-0.5 opacity-80';
+          ? 'shrink-0 cursor-pointer p-1.5 rounded-lg bg-[#1e293b] border border-[#38bdf8] transition flex flex-col gap-0.5'
+          : 'shrink-0 cursor-pointer p-1.5 rounded-lg bg-[#090d16] hover:bg-slate-900 border border-[#1f2937] transition flex flex-col gap-0.5 opacity-80';
 
         const hitterBadge = step.hitter === 'you'
           ? '<span class="text-[9px] font-extrabold text-[#38bdf8]">BẠN</span>'
@@ -1620,6 +1757,9 @@
           <div class="text-[10px] text-slate-200 leading-tight truncate">${step.note}</div>
         `;
         container.appendChild(card);
+        if (isCurrent) {
+          requestAnimationFrame(() => card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+        }
       });
     }
 
@@ -2034,8 +2174,11 @@
           clearTimeout(shotAudioStopTimer);
           shotAudioStopTimer = null;
         }
-        shotAudio.pause();
-        shotAudio.currentTime = 0;
+        if (activeShotAudio) {
+          activeShotAudio.pause();
+          activeShotAudio.currentTime = 0;
+          activeShotAudio = null;
+        }
       }
       const btn = document.getElementById('btn-toggle-audio');
       btn.textContent = state.audioEnabled ? '🔊 Âm: Bật' : '🔇 Âm: Tắt';
