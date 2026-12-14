@@ -273,13 +273,16 @@
           </button>
         </div>
 
-        <!-- Pause / Resume & Step Forward -->
-        <div class="flex items-center gap-1">
+        <!-- Pause / Resume, Continuous & Step-by-Step Modes -->
+        <div class="flex items-center gap-1 flex-wrap">
           <button id="btn-pause-resume" onclick="togglePause()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1f2937] hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
             ⏸ Tạm dừng
           </button>
-          <button onclick="stepForwardOnce()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1f2937] hover:bg-slate-700 text-[#38bdf8] border border-slate-700 transition" title="Chạy từng nhịp một">
-            ⏭ Từng nhịp
+          <button id="btn-continuous-mode" onclick="toggleContinuousMode()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1f2937] hover:bg-slate-700 text-slate-300 border border-slate-700 transition" title="Đánh liên tục không dừng giữa các pha cầu">
+            ⚡ Liên tục: Tắt
+          </button>
+          <button id="btn-step-mode" onclick="toggleStepByStepMode()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1f2937] hover:bg-slate-700 text-slate-300 border border-slate-700 transition" title="Bật/tắt chế độ dừng lại sau từng nhịp cầu">
+            ⏭ Từng nhịp: Tắt
           </button>
         </div>
       </div>
@@ -839,7 +842,8 @@
       phaseElapsed: 0,
       playbackSpeed: 0.6,
       isPaused: false,
-      stepOnceMode: false,
+      continuousMode: false,
+      stepByStepMode: false,
       playAllQueue: false,
       watchedSet: new Set([0]),
       showZoneLabels: true,
@@ -1839,7 +1843,6 @@
       state.activeRallyIndex = 10;
       state.playAllQueue = false;
       state.isPaused = false;
-      state.stepOnceMode = false;
       updatePauseBtnUI();
       updateRallyButtonsUI();
       const overlay = document.getElementById('execution-overlay-badge');
@@ -1867,7 +1870,6 @@
       state.activeRallyIndex = idx;
       state.playAllQueue = false;
       state.isPaused = false;
-      state.stepOnceMode = false;
       state.watchedSet.add(idx);
       document.getElementById('watched-status-pill').textContent = `Đã xem: ${Math.min(10, state.watchedSet.size)}/10`;
       document.getElementById('execution-overlay-badge').classList.add('hidden');
@@ -1880,7 +1882,6 @@
       state.activeRallyIndex = 0;
       state.playAllQueue = true;
       state.isPaused = false;
-      state.stepOnceMode = false;
       state.watchedSet.add(0);
       document.getElementById('execution-overlay-badge').classList.add('hidden');
       updatePauseBtnUI();
@@ -1926,11 +1927,33 @@
       });
     }
 
-    function togglePause() {
-      state.isPaused = !state.isPaused;
-      if (!state.isPaused) {
-        state.stepOnceMode = false;
+    function advanceToNextStepOrRally() {
+      const rally = getCurrentRally();
+      if (!rally) return;
+      const nextIdx = state.activeStepIdx + 1;
+      if (nextIdx < rally.steps.length) {
+        setupStepMotion(nextIdx);
+      } else if (state.playAllQueue && state.activeRallyIndex < 9) {
+        const nextRally = state.activeRallyIndex + 1;
+        state.activeRallyIndex = nextRally;
+        state.watchedSet.add(nextRally);
+        document.getElementById('watched-status-pill').textContent = `Đã xem: ${Math.min(10, state.watchedSet.size)}/10`;
+        updateRallyButtonsUI();
+        setupStepMotion(0);
+      } else {
+        state.playAllQueue = false;
+        setupStepMotion(0);
       }
+    }
+
+    function togglePause() {
+      if (state.isPaused && state.phase === 'recover_pause') {
+        state.isPaused = false;
+        advanceToNextStepOrRally();
+        updatePauseBtnUI();
+        return;
+      }
+      state.isPaused = !state.isPaused;
       updatePauseBtnUI();
     }
 
@@ -1943,15 +1966,47 @@
         : 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1f2937] hover:bg-slate-700 text-slate-100 border border-slate-700 transition';
     }
 
-    function stepForwardOnce() {
-      const rally = getCurrentRally();
-      if (!rally) return;
-      state.isPaused = false;
-      state.stepOnceMode = true;
-      updatePauseBtnUI();
+    function updateModeButtonsUI() {
+      const contBtn = document.getElementById('btn-continuous-mode');
+      if (contBtn) {
+        contBtn.textContent = state.continuousMode ? '⚡ Liên tục: Bật' : '⚡ Liên tục: Tắt';
+        contBtn.className = state.continuousMode
+          ? 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 transition'
+          : 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1f2937] hover:bg-slate-700 text-slate-300 border border-slate-700 transition';
+      }
+      const stepBtn = document.getElementById('btn-step-mode');
+      if (stepBtn) {
+        stepBtn.textContent = state.stepByStepMode ? '⏭ Từng nhịp: Bật' : '⏭ Từng nhịp: Tắt';
+        stepBtn.className = state.stepByStepMode
+          ? 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#38bdf8]/20 text-[#38bdf8] border border-[#38bdf8]/50 transition'
+          : 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1f2937] hover:bg-slate-700 text-slate-300 border border-slate-700 transition';
+      }
+    }
 
-      const nextIdx = (state.activeStepIdx + 1) % rally.steps.length;
-      setupStepMotion(nextIdx);
+    function toggleContinuousMode() {
+      state.continuousMode = !state.continuousMode;
+      if (state.continuousMode) {
+        state.stepByStepMode = false;
+        if (state.isPaused) {
+          state.isPaused = false;
+          if (state.phase === 'recover_pause') advanceToNextStepOrRally();
+          updatePauseBtnUI();
+        }
+      }
+      updateModeButtonsUI();
+    }
+
+    function toggleStepByStepMode() {
+      state.stepByStepMode = !state.stepByStepMode;
+      if (state.stepByStepMode) {
+        state.continuousMode = false;
+        if (state.isPaused && state.phase === 'recover_pause') {
+          state.isPaused = false;
+          advanceToNextStepOrRally();
+          updatePauseBtnUI();
+        }
+      }
+      updateModeButtonsUI();
     }
 
     function toggleRecoveryVectors() {
@@ -1984,6 +2039,9 @@
       }
       const btn = document.getElementById('btn-toggle-audio');
       btn.textContent = state.audioEnabled ? '🔊 Âm: Bật' : '🔇 Âm: Tắt';
+      if (state.audioEnabled) {
+        playShotSound();
+      }
     }
 
     // Keyboard shortcut: Space to pause/resume
@@ -3279,10 +3337,16 @@
         }
 
         if (t >= 1) {
-          // Enter tactical recovery & split-step reading pause
-          state.phase = 'recover_pause';
-          state.phaseElapsed = 0;
           updateLiveCalloutUI(step, true);
+          const hasNextInRally = state.activeStepIdx + 1 < rally.steps.length;
+          if (state.continuousMode && hasNextInRally) {
+            // Continuous mode: immediately launch next shot upon racket contact
+            advanceToNextStepOrRally();
+          } else {
+            // Enter tactical recovery & split-step reading pause
+            state.phase = 'recover_pause';
+            state.phaseElapsed = 0;
+          }
         }
       } else if (state.phase === 'recover_pause') {
         const settleLerp = Math.min(1, dt * 3.8 * state.playbackSpeed);
@@ -3291,31 +3355,17 @@
         state.oppPos.x += (state.oppTarget.x - state.oppPos.x) * settleLerp;
         state.oppPos.y += (state.oppTarget.y - state.oppPos.y) * settleLerp;
 
-        const pauseDuration = 0.72 / state.playbackSpeed;
+        const pauseDuration = (state.continuousMode ? 0.25 : 0.72) / state.playbackSpeed;
         state.phaseElapsed += dt;
 
         if (state.phaseElapsed >= pauseDuration) {
-          if (state.stepOnceMode) {
-            state.stepOnceMode = false;
+          if (state.stepByStepMode) {
             state.isPaused = true;
             updatePauseBtnUI();
             return;
           }
 
-          const nextIdx = state.activeStepIdx + 1;
-          if (nextIdx < rally.steps.length) {
-            setupStepMotion(nextIdx);
-          } else if (state.playAllQueue && state.activeRallyIndex < 9) {
-            const nextRally = state.activeRallyIndex + 1;
-            state.activeRallyIndex = nextRally;
-            state.watchedSet.add(nextRally);
-            document.getElementById('watched-status-pill').textContent = `Đã xem: ${Math.min(10, state.watchedSet.size)}/10`;
-            updateRallyButtonsUI();
-            setupStepMotion(0);
-          } else {
-            state.playAllQueue = false;
-            setupStepMotion(0);
-          }
+          advanceToNextStepOrRally();
         }
       }
 
