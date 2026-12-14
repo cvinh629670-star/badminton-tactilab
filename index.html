@@ -894,7 +894,7 @@
     let audioCtx = null;
     const shotAudio = new Audio('badminton-hit.mp3');
     shotAudio.preload = 'auto';
-    shotAudio.volume = 0.8;
+    shotAudio.volume = 1;
     let shotAudioStopTimer = null;
     shotAudio.addEventListener('error', () => {
       console.error('Không tải được âm thanh đánh cầu: badminton-hit.mp3');
@@ -906,7 +906,7 @@
         clearTimeout(shotAudioStopTimer);
       }
       shotAudio.pause();
-      shotAudio.currentTime = 0;
+      shotAudio.currentTime = 0.85;
       const playback = shotAudio.play();
       if (playback && typeof playback.catch === 'function') {
         playback.catch((err) => {
@@ -1352,6 +1352,25 @@
       return (1 - t) * prof.hStart + t * prof.hEnd + 4 * t * (1 - t) * bonusArc;
     }
 
+    function computeBodyPosForRacketContact(contactPt, isOpponent, hand) {
+      const handSign = hand === 'right' ? 1 : -1;
+      const dxWorld = 0.34 * handSign;
+      const dzWorld = 0.44;
+      const dxNorm = dxWorld / 6.10;
+      const dyNorm = dzWorld / 13.40;
+
+      if (isOpponent) {
+        return {
+          x: Math.max(0.06, Math.min(0.94, contactPt.x + dxNorm)),
+          y: Math.max(0.04, Math.min(0.47, contactPt.y - dyNorm))
+        };
+      }
+      return {
+        x: Math.max(0.06, Math.min(0.94, contactPt.x - dxNorm)),
+        y: Math.max(0.53, Math.min(0.96, contactPt.y + dyNorm))
+      };
+    }
+
     function setupStepMotion(stepIndex) {
       const rally = getCurrentRally();
       if (!rally || !rally.steps[stepIndex]) return;
@@ -1359,6 +1378,7 @@
       const step = rally.steps[stepIndex];
       const fromPt = COURT_POINTS[step.from];
       const toPt = COURT_POINTS[step.to];
+      const oppHand = (state.opponent && state.opponent.hand) ? state.opponent.hand : 'left';
 
       state.activeStepIdx = stepIndex;
       state.phase = 'flight';
@@ -1369,34 +1389,38 @@
       state.youSpeedNorm = 0;
       state.oppSpeedNorm = 0;
 
-      // Hitter is at fromPt to strike the shuttle
+      // Hitter's racket face aligns with fromPt; receiver positions body so racket face meets toPt
       const rec = computeTacticalRecovery(step.hitter, step.type, toPt);
       const shotMeta = SHOT_META[step.type] || SHOT_META.clear;
       state.landingRipple = { x: toPt.x, y: toPt.y, progress: 0, color: shotMeta.color };
 
       if (step.hitter === 'you') {
-        state.youPos = { ...fromPt };
-        state.youStartPos = { ...fromPt };
+        const youContactBody = computeBodyPosForRacketContact(fromPt, false, 'right');
+        const oppInterceptBody = computeBodyPosForRacketContact(toPt, true, oppHand);
+        state.youPos = { ...youContactBody };
+        state.youStartPos = { ...youContactBody };
         state.youTarget = rec.pos;
         state.youActionTag = rec.tag;
-        state.youTrail = [{ ...fromPt }];
+        state.youTrail = [{ ...youContactBody }];
         state.youSwingTimer = 1.0;
 
-        // Receiver waits for shuttle launch before moving to intercept at toPt
+        // Receiver waits for shuttle launch before moving so racket face intercepts toPt
         state.oppStartPos = { ...state.oppPos };
-        state.oppTarget = { ...toPt };
+        state.oppTarget = oppInterceptBody;
         state.oppActionTag = 'Đón cầu';
         state.oppTrail = [{ ...state.oppPos }];
       } else {
-        state.oppPos = { ...fromPt };
-        state.oppStartPos = { ...fromPt };
+        const oppContactBody = computeBodyPosForRacketContact(fromPt, true, oppHand);
+        const youInterceptBody = computeBodyPosForRacketContact(toPt, false, 'right');
+        state.oppPos = { ...oppContactBody };
+        state.oppStartPos = { ...oppContactBody };
         state.oppTarget = rec.pos;
         state.oppActionTag = rec.tag;
-        state.oppTrail = [{ ...fromPt }];
+        state.oppTrail = [{ ...oppContactBody }];
         state.oppSwingTimer = 1.0;
 
         state.youStartPos = { ...state.youPos };
-        state.youTarget = { ...toPt };
+        state.youTarget = youInterceptBody;
         state.youActionTag = 'Đón cầu';
         state.youTrail = [{ ...state.youPos }];
       }
@@ -2055,7 +2079,14 @@
     let shuttleShadowMesh = null;
     let shuttleTrailLine = null;
     let shuttleTrailGeo = null;
+    let shuttleRibbonMesh = null;
+    let shuttleRibbonGeo = null;
+    let shuttlePreviewLine = null;
+    let shuttlePreviewGeo = null;
+    let shuttleGroundLine = null;
+    let shuttleGroundGeo = null;
     let landingRingMesh = null;
+    let landingCenterDot = null;
     let youRecoveryLine = null;
     let oppRecoveryLine = null;
     let youRecoveryTargetRing = null;
@@ -2307,29 +2338,73 @@
       sprite.material.map.needsUpdate = true;
     }
 
+    function createJerseyTexture(primaryHex, accentHex) {
+      const jc = document.createElement('canvas');
+      jc.width = 256;
+      jc.height = 256;
+      const ctx = jc.getContext('2d');
+
+      const pCol = '#' + primaryHex.toString(16).padStart(6, '0');
+      const aCol = '#' + accentHex.toString(16).padStart(6, '0');
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, pCol);
+      grad.addColorStop(0.7, pCol);
+      grad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Dynamic BWF athletic chest chevron & side trim
+      ctx.fillStyle = aCol;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(0, 170);
+      ctx.lineTo(128, 120);
+      ctx.lineTo(256, 170);
+      ctx.lineTo(256, 188);
+      ctx.lineTo(128, 138);
+      ctx.lineTo(0, 188);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle breathable mesh micro-dots
+      ctx.globalAlpha = 0.08;
+      ctx.fillStyle = '#ffffff';
+      for (let y = 8; y < 256; y += 8) {
+        for (let x = (y % 16 === 0 ? 4 : 8); x < 256; x += 8) {
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      const tex = new THREE.CanvasTexture(jc);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
     /**
-     * Builds an articulated 3D badminton player rig with athletic jersey,
-     * jointed legs & shoes, dual arms, base glow ring, and switchable 3D racket.
+     * Builds a realistic articulated 3D badminton player with sculpted Lathe anatomy,
+     * contoured jersey & shorts, rounded athletic shoes, knee/elbow joints, and 3D racket.
      */
     function createBadmintonPlayer3D(primaryHex, accentHex, hand) {
       const root = new THREE.Group();
 
-      // Ground tactical ring & contact shadow
-      const shadowGeo = new THREE.CircleGeometry(0.48, 28);
+      // Ground tactical ring & soft contact shadow
+      const shadowGeo = new THREE.CircleGeometry(0.48, 32);
       const shadowMat = new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.48 });
       const shadow = new THREE.Mesh(shadowGeo, shadowMat);
       shadow.rotation.x = -Math.PI / 2;
       shadow.position.y = 0.015;
       root.add(shadow);
 
-      const ringGeo = new THREE.RingGeometry(0.44, 0.54, 36);
+      const ringGeo = new THREE.RingGeometry(0.44, 0.54, 40);
       const ringMat = new THREE.MeshBasicMaterial({ color: accentHex, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.022;
       root.add(ring);
 
-      const innerRingGeo = new THREE.RingGeometry(0.32, 0.35, 32);
+      const innerRingGeo = new THREE.RingGeometry(0.32, 0.35, 36);
       const innerRingMat = new THREE.MeshBasicMaterial({ color: primaryHex, side: THREE.DoubleSide, transparent: true, opacity: 0.45 });
       const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
       innerRing.rotation.x = -Math.PI / 2;
@@ -2340,145 +2415,340 @@
       const body = new THREE.Group();
       root.add(body);
 
-      // Jointed Legs (Hip pivots -> Shorts/Thigh + Calf + Athletic Shoe)
-      const shortsMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65 });
-      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 });
-      const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
-      const soleMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.25, roughness: 0.4 });
+      // Realistic PBR Materials
+      const shortsMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.72, metalness: 0.04 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xdfb18b, roughness: 0.56, metalness: 0.02 });
+      const sockMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.38, metalness: 0.08 });
+      const soleMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.2, roughness: 0.48 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x171923, roughness: 0.78, metalness: 0.05 });
+
+      // Reusable sculpted Lathe profiles for organic human limbs
+      const thighGeo = new THREE.LatheGeometry([
+        new THREE.Vector2(0.068, 0.0),
+        new THREE.Vector2(0.074, 0.05),
+        new THREE.Vector2(0.092, 0.14),
+        new THREE.Vector2(0.104, 0.24),
+        new THREE.Vector2(0.092, 0.29),
+        new THREE.Vector2(0.050, 0.31)
+      ], 18);
+
+      const calfGeo = new THREE.LatheGeometry([
+        new THREE.Vector2(0.042, 0.0),
+        new THREE.Vector2(0.046, 0.06),
+        new THREE.Vector2(0.068, 0.16),
+        new THREE.Vector2(0.070, 0.22),
+        new THREE.Vector2(0.060, 0.27),
+        new THREE.Vector2(0.045, 0.29)
+      ], 18);
+
+      const sockGeo = new THREE.LatheGeometry([
+        new THREE.Vector2(0.043, 0.0),
+        new THREE.Vector2(0.047, 0.05),
+        new THREE.Vector2(0.049, 0.08)
+      ], 16);
 
       function createLeg(xOffset) {
         const hipPivot = new THREE.Group();
         hipPivot.position.set(xOffset, 0.64, 0);
 
-        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.08, 0.28, 12), shortsMat);
-        thigh.position.y = -0.14;
+        // Smooth hip ball joint
+        const hipBall = new THREE.Mesh(new THREE.SphereGeometry(0.084, 14, 14), shortsMat);
+        hipBall.scale.set(1.0, 0.9, 1.0);
+        hipPivot.add(hipBall);
+
+        // Tapered Shorts & Thigh
+        const thigh = new THREE.Mesh(thighGeo, shortsMat);
+        thigh.position.y = -0.28;
         thigh.castShadow = true;
         hipPivot.add(thigh);
 
-        // Articulated Knee Pivot -> Calf + Athletic Shoe + Sole
+        // Shorts leg trim band
+        const hem = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.010, 8, 18), soleMat);
+        hem.rotation.x = Math.PI / 2;
+        hem.position.y = -0.23;
+        hipPivot.add(hem);
+
+        // Articulated Knee Pivot with rounded knee cap -> Calf -> Sock -> Rounded Shoe
         const kneePivot = new THREE.Group();
         kneePivot.position.set(0, -0.28, 0);
         hipPivot.add(kneePivot);
 
-        const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.055, 0.28, 12), skinMat);
-        calf.position.y = -0.14;
+        const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 14), skinMat);
+        kneePivot.add(kneeCap);
+
+        const calf = new THREE.Mesh(calfGeo, skinMat);
+        calf.position.y = -0.28;
         calf.castShadow = true;
         kneePivot.add(calf);
 
-        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.24), shoeMat);
-        shoe.position.set(0, -0.30, -0.04);
-        shoe.castShadow = true;
-        kneePivot.add(shoe);
+        const sock = new THREE.Mesh(sockGeo, sockMat);
+        sock.position.y = -0.29;
+        kneePivot.add(sock);
 
-        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.136, 0.025, 0.25), soleMat);
-        sole.position.set(0, -0.34, -0.04);
-        kneePivot.add(sole);
+        // Sculpted Rounded Badminton Shoe (zero BoxGeometry)
+        const shoeGrp = new THREE.Group();
+        shoeGrp.position.set(0, -0.31, -0.02);
+
+        const heelUpper = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 12), shoeMat);
+        heelUpper.scale.set(0.95, 0.72, 1.15);
+        heelUpper.position.set(0, 0.015, 0.035);
+        heelUpper.castShadow = true;
+        shoeGrp.add(heelUpper);
+
+        const midfoot = new THREE.Mesh(new THREE.SphereGeometry(0.066, 16, 12), shoeMat);
+        midfoot.scale.set(0.96, 0.62, 1.85);
+        midfoot.position.set(0, 0.005, -0.045);
+        midfoot.castShadow = true;
+        shoeGrp.add(midfoot);
+
+        const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 12), soleMat);
+        toeCap.scale.set(1.02, 0.45, 1.15);
+        toeCap.position.set(0, -0.006, -0.105);
+        shoeGrp.add(toeCap);
+
+        const outsole = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 10), soleMat);
+        outsole.scale.set(1.0, 0.22, 1.95);
+        outsole.position.set(0, -0.022, -0.042);
+        shoeGrp.add(outsole);
+
+        kneePivot.add(shoeGrp);
 
         return { hipPivot, kneePivot };
       }
 
-      const leftLegObj = createLeg(-0.14);
-      const rightLegObj = createLeg(0.14);
+      const leftLegObj = createLeg(-0.13);
+      const rightLegObj = createLeg(0.13);
       const leftLeg = leftLegObj.hipPivot;
       const rightLeg = rightLegObj.hipPivot;
       const leftKnee = leftLegObj.kneePivot;
       const rightKnee = rightLegObj.kneePivot;
       body.add(leftLeg, rightLeg);
 
+      // Smooth Pelvis bridging hips & waist seamlessly
+      const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.185, 18, 14), shortsMat);
+      pelvis.scale.set(1.12, 0.68, 0.84);
+      pelvis.position.y = 0.63;
+      pelvis.castShadow = true;
+      body.add(pelvis);
+
       // Upper Body Group (rotates for torso twist during swings)
       const upperBody = new THREE.Group();
       upperBody.position.y = 0.64;
       body.add(upperBody);
 
-      // Athletic Torso Jersey
-      const torsoGeo = new THREE.CylinderGeometry(0.25, 0.185, 0.64, 18);
-      const torsoMat = new THREE.MeshStandardMaterial({ color: primaryHex, roughness: 0.4, metalness: 0.12 });
+      // Sculpted Athletic Torso Jersey (tapered waist, broad chest, rounded shoulders)
+      const jerseyTex = createJerseyTexture(primaryHex, accentHex);
+      const torsoGeo = new THREE.LatheGeometry([
+        new THREE.Vector2(0.165, 0.0),
+        new THREE.Vector2(0.172, 0.10),
+        new THREE.Vector2(0.188, 0.22),
+        new THREE.Vector2(0.228, 0.40),
+        new THREE.Vector2(0.236, 0.52),
+        new THREE.Vector2(0.195, 0.60),
+        new THREE.Vector2(0.095, 0.64)
+      ], 24);
+      const torsoMat = new THREE.MeshStandardMaterial({
+        map: jerseyTex,
+        roughness: 0.48,
+        metalness: 0.06
+      });
       const torso = new THREE.Mesh(torsoGeo, torsoMat);
-      torso.position.y = 0.32;
+      torso.scale.set(1.12, 1.0, 0.76);
       torso.castShadow = true;
       upperBody.add(torso);
 
-      // Jersey Shoulder Stripe / Collar Accent
-      const collarGeo = new THREE.TorusGeometry(0.13, 0.025, 10, 20);
-      const collarMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.25, roughness: 0.3 });
+      // V-Neck Collar Trim
+      const collarGeo = new THREE.TorusGeometry(0.105, 0.018, 10, 24);
+      const collarMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.2, roughness: 0.35 });
       const collar = new THREE.Mesh(collarGeo, collarMat);
-      collar.rotation.x = Math.PI / 2;
-      collar.position.y = 0.64;
+      collar.rotation.x = Math.PI / 2 + 0.12;
+      collar.position.set(0, 0.625, -0.01);
       upperBody.add(collar);
 
-      // Head, Hair & Visor Band
-      const headGeo = new THREE.SphereGeometry(0.195, 22, 22);
-      const head = new THREE.Mesh(headGeo, skinMat);
-      head.position.y = 0.85;
-      head.castShadow = true;
-      upperBody.add(head);
+      // Anatomical Neck
+      const neckGeo = new THREE.LatheGeometry([
+        new THREE.Vector2(0.072, 0.0),
+        new THREE.Vector2(0.060, 0.06),
+        new THREE.Vector2(0.062, 0.13)
+      ], 16);
+      const neck = new THREE.Mesh(neckGeo, skinMat);
+      neck.position.y = 0.61;
+      upperBody.add(neck);
 
-      const hairGeo = new THREE.SphereGeometry(0.202, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55);
-      const hairMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
-      const hair = new THREE.Mesh(hairGeo, hairMat);
-      hair.position.y = 0.86;
-      hair.rotation.x = 0.15;
-      upperBody.add(hair);
+      // Sculpted Head (Cranium + Jawline + Ears + Nose + Layered Hair + Headband)
+      const headGroup = new THREE.Group();
+      headGroup.position.y = 0.84;
+      upperBody.add(headGroup);
 
-      const bandGeo = new THREE.CylinderGeometry(0.206, 0.206, 0.055, 22);
-      const bandMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.35 });
+      const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.165, 24, 20), skinMat);
+      cranium.scale.set(0.92, 1.06, 0.98);
+      cranium.castShadow = true;
+      headGroup.add(cranium);
+
+      const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 14), skinMat);
+      jaw.scale.set(0.86, 0.92, 0.92);
+      jaw.position.set(0, -0.058, -0.025);
+      headGroup.add(jaw);
+
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 10), skinMat);
+      nose.scale.set(0.85, 1.2, 1.35);
+      nose.position.set(0, -0.015, -0.158);
+      headGroup.add(nose);
+
+      [-1, 1].forEach((s) => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), skinMat);
+        ear.scale.set(0.55, 1.15, 0.8);
+        ear.position.set(s * 0.152, -0.01, 0.0);
+        headGroup.add(ear);
+      });
+
+      // Layered Athletic Hair
+      const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.172, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+      hairCrown.scale.set(0.94, 1.06, 1.02);
+      hairCrown.position.set(0, 0.015, 0.008);
+      hairCrown.rotation.x = 0.22;
+      headGroup.add(hairCrown);
+
+      const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.148, 18, 14), hairMat);
+      hairBack.scale.set(0.92, 0.88, 0.85);
+      hairBack.position.set(0, -0.02, 0.055);
+      headGroup.add(hairBack);
+
+      const bandGeo = new THREE.TorusGeometry(0.162, 0.019, 10, 28);
+      const bandMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.3 });
       const band = new THREE.Mesh(bandGeo, bandMat);
-      band.position.y = 0.90;
-      upperBody.add(band);
+      band.rotation.x = Math.PI / 2 - 0.14;
+      band.scale.set(0.95, 1.02, 1.0);
+      band.position.set(0, 0.052, -0.004);
+      headGroup.add(band);
+
+      // Sculpted Arm Builder (Sleeve + Bicep + Elbow Joint + Forearm + Wristband + Hand)
+      const sleeveMat = new THREE.MeshStandardMaterial({ color: primaryHex, roughness: 0.45, metalness: 0.08 });
+      const upperArmGeo = new THREE.LatheGeometry([
+        new THREE.Vector2(0.044, 0.0),
+        new THREE.Vector2(0.052, 0.11),
+        new THREE.Vector2(0.058, 0.20),
+        new THREE.Vector2(0.052, 0.24)
+      ], 14);
+      const forearmGeo = new THREE.LatheGeometry([
+        new THREE.Vector2(0.034, 0.0),
+        new THREE.Vector2(0.040, 0.08),
+        new THREE.Vector2(0.048, 0.17),
+        new THREE.Vector2(0.044, 0.22)
+      ], 14);
+      const sleeveGeo = new THREE.LatheGeometry([
+        new THREE.Vector2(0.062, 0.0),
+        new THREE.Vector2(0.068, 0.07),
+        new THREE.Vector2(0.060, 0.13)
+      ], 14);
 
       // Racket Arm Pivot (Positioned on Right [+X] or Left [-X] shoulder)
       const armPivot = new THREE.Group();
       const sideSign = hand === 'right' ? 1 : -1;
-      armPivot.position.set(sideSign * 0.28, 0.58, 0);
+      armPivot.position.set(sideSign * 0.265, 0.565, 0);
       upperBody.add(armPivot);
 
-      const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), torsoMat);
+      const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.074, 14, 14), sleeveMat);
+      shoulderCap.scale.set(1.0, 0.95, 0.95);
       armPivot.add(shoulderCap);
 
-      const armGeo = new THREE.CylinderGeometry(0.058, 0.048, 0.48, 12);
-      const armMesh = new THREE.Mesh(armGeo, skinMat);
-      armMesh.position.set(0, 0.18, -0.10);
-      armMesh.rotation.x = -0.45;
-      armPivot.add(armMesh);
+      // Arm segment aligned from shoulder (0,0,0) to hand (0, 0.38, -0.22)
+      const armChain = new THREE.Group();
+      armChain.rotation.x = -0.52;
+      armPivot.add(armChain);
 
-      // Off-Arm Pivot (Non-racket arm for balance & natural posture)
+      const rSleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
+      armChain.add(rSleeve);
+
+      const rUpperArm = new THREE.Mesh(upperArmGeo, skinMat);
+      rUpperArm.position.y = 0.02;
+      rUpperArm.castShadow = true;
+      armChain.add(rUpperArm);
+
+      const rElbow = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 12), skinMat);
+      rElbow.position.y = 0.24;
+      armChain.add(rElbow);
+
+      const rForearm = new THREE.Mesh(forearmGeo, skinMat);
+      rForearm.position.y = 0.23;
+      rForearm.castShadow = true;
+      armChain.add(rForearm);
+
+      const wristband = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.038, 0.045, 14), collarMat);
+      wristband.position.y = 0.42;
+      armChain.add(wristband);
+
+      const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.044, 12, 12), skinMat);
+      rHand.scale.set(0.85, 1.1, 0.95);
+      rHand.position.y = 0.455;
+      armChain.add(rHand);
+
+      // Off-Arm Pivot (Non-racket arm with natural athletic bend)
       const offArmPivot = new THREE.Group();
-      offArmPivot.position.set(-sideSign * 0.28, 0.58, 0);
+      offArmPivot.position.set(-sideSign * 0.265, 0.565, 0);
       upperBody.add(offArmPivot);
 
-      const offShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), torsoMat);
+      const offShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.074, 14, 14), sleeveMat);
+      offShoulder.scale.set(1.0, 0.95, 0.95);
       offArmPivot.add(offShoulder);
 
-      const offArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.44, 12), skinMat);
-      offArmMesh.position.set(0, -0.16, -0.08);
-      offArmMesh.rotation.x = 0.35;
-      offArmPivot.add(offArmMesh);
+      const offChain = new THREE.Group();
+      offChain.rotation.x = 2.65; // Points downward-forward naturally
+      offArmPivot.add(offChain);
 
-      // 3D Badminton Racket (Grip + Shaft + Throat + Oval Head + Strings)
+      const lSleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
+      offChain.add(lSleeve);
+
+      const lUpperArm = new THREE.Mesh(upperArmGeo, skinMat);
+      lUpperArm.position.y = 0.02;
+      lUpperArm.castShadow = true;
+      offChain.add(lUpperArm);
+
+      const lElbow = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), skinMat);
+      lElbow.position.y = 0.24;
+      offChain.add(lElbow);
+
+      const lForearm = new THREE.Mesh(forearmGeo, skinMat);
+      lForearm.position.y = 0.22;
+      lForearm.rotation.x = -0.45;
+      lForearm.castShadow = true;
+      offChain.add(lForearm);
+
+      const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 12), skinMat);
+      lHand.scale.set(0.82, 1.15, 0.72);
+      lHand.position.set(0, 0.41, -0.09);
+      offChain.add(lHand);
+
+      // 3D Badminton Racket (Grip + Shaft + V-Throat + Isometric Frame + Strings)
       const racketGroup = new THREE.Group();
       racketGroup.position.set(0, 0.38, -0.22);
       racketGroup.rotation.x = -0.35;
 
-      const gripGeo = new THREE.CylinderGeometry(0.024, 0.026, 0.14, 10);
+      const gripGeo = new THREE.CylinderGeometry(0.023, 0.025, 0.14, 12);
       const gripMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.7 });
       const grip = new THREE.Mesh(gripGeo, gripMat);
       grip.position.y = 0.05;
       racketGroup.add(grip);
 
-      const shaftGeo = new THREE.CylinderGeometry(0.015, 0.018, 0.34, 8);
-      const shaftMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.2 });
+      const shaftGeo = new THREE.CylinderGeometry(0.013, 0.016, 0.32, 10);
+      const shaftMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.18 });
       const shaft = new THREE.Mesh(shaftGeo, shaftMat);
-      shaft.position.y = 0.28;
+      shaft.position.y = 0.27;
       racketGroup.add(shaft);
 
-      const headFrameGeo = new THREE.TorusGeometry(0.155, 0.017, 10, 26);
-      const headFrameMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.25, metalness: 0.65 });
+      const throatCone = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.016, 0.05, 10), shaftMat);
+      throatCone.position.y = 0.44;
+      racketGroup.add(throatCone);
+
+      const headFrameGeo = new THREE.TorusGeometry(0.155, 0.016, 12, 28);
+      const headFrameMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.22, metalness: 0.7, roughness: 0.22 });
       const headFrame = new THREE.Mesh(headFrameGeo, headFrameMat);
       headFrame.scale.set(0.84, 1.18, 1);
       headFrame.position.y = 0.62;
       racketGroup.add(headFrame);
 
-      const stringsGeo = new THREE.CircleGeometry(0.148, 22);
+      const stringsGeo = new THREE.CircleGeometry(0.148, 24);
       const stringsMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.38, side: THREE.DoubleSide });
       const strings = new THREE.Mesh(stringsGeo, stringsMat);
       strings.scale.set(0.84, 1.18, 1);
@@ -2504,8 +2774,8 @@
         setHand(newHand) {
           const s = newHand === 'right' ? 1 : -1;
           this.handSign = s;
-          armPivot.position.x = s * 0.28;
-          offArmPivot.position.x = -s * 0.28;
+          armPivot.position.x = s * 0.265;
+          offArmPivot.position.x = -s * 0.265;
         }
       };
     }
@@ -2718,22 +2988,84 @@
       shuttleShadowMesh.position.y = 0.018;
       scene.add(shuttleShadowMesh);
 
-      // 3D Shuttle Trajectory Trail Line
+      // 3D Shuttle Trajectory Core Line & Tapered Glowing Ribbon
       shuttleTrailGeo = new THREE.BufferGeometry();
       const maxPts = 24;
       shuttleTrailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxPts * 3), 3));
-      const trailMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
+      const trailMat = new THREE.LineBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
       shuttleTrailLine = new THREE.Line(shuttleTrailGeo, trailMat);
       shuttleTrailLine.frustumCulled = false;
       scene.add(shuttleTrailLine);
 
-      // Landing Target Ripple Ring
-      const ripGeo = new THREE.RingGeometry(0.18, 0.30, 28);
-      const ripMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.8 });
+      shuttleRibbonGeo = new THREE.BufferGeometry();
+      const ribVertCount = maxPts * 2;
+      shuttleRibbonGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ribVertCount * 3), 3));
+      shuttleRibbonGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ribVertCount * 3), 3));
+      const ribIndices = [];
+      for (let i = 0; i < maxPts - 1; i++) {
+        const a = i * 2, b = i * 2 + 1, c = (i + 1) * 2, d = (i + 1) * 2 + 1;
+        ribIndices.push(a, b, c, b, d, c);
+      }
+      shuttleRibbonGeo.setIndex(ribIndices);
+      const ribMat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      shuttleRibbonMesh = new THREE.Mesh(shuttleRibbonGeo, ribMat);
+      shuttleRibbonMesh.frustumCulled = false;
+      scene.add(shuttleRibbonMesh);
+
+      // Dashed Hawk-Eye Full Arc Preview & Ground Projection Track
+      shuttlePreviewGeo = new THREE.BufferGeometry();
+      shuttlePreviewGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(33 * 3), 3));
+      const previewMat = new THREE.LineDashedMaterial({
+        color: 0x38bdf8,
+        dashSize: 0.22,
+        gapSize: 0.16,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false
+      });
+      shuttlePreviewLine = new THREE.Line(shuttlePreviewGeo, previewMat);
+      shuttlePreviewLine.frustumCulled = false;
+      scene.add(shuttlePreviewLine);
+
+      shuttleGroundGeo = new THREE.BufferGeometry();
+      shuttleGroundGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+      const groundTrackMat = new THREE.LineBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false
+      });
+      shuttleGroundLine = new THREE.Line(shuttleGroundGeo, groundTrackMat);
+      shuttleGroundLine.frustumCulled = false;
+      scene.add(shuttleGroundLine);
+
+      // Landing Target Ripple Ring & Center Marker Dot
+      const ripGeo = new THREE.RingGeometry(0.18, 0.31, 32);
+      const ripMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
       landingRingMesh = new THREE.Mesh(ripGeo, ripMat);
       landingRingMesh.rotation.x = -Math.PI / 2;
       landingRingMesh.position.y = 0.025;
       scene.add(landingRingMesh);
+
+      const dotGeo = new THREE.CircleGeometry(0.085, 20);
+      const dotMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.8 });
+      landingCenterDot = new THREE.Mesh(dotGeo, dotMat);
+      landingCenterDot.rotation.x = -Math.PI / 2;
+      landingCenterDot.position.y = 0.026;
+      scene.add(landingCenterDot);
 
       // Tactical Recovery Lines & Target Rings
       const createRecLine = (hex) => {
@@ -3030,15 +3362,19 @@
     }
 
     function computeSwingPose(shotType, p, sideSign) {
-      // p progresses 0 -> 1 over the duration of the swing
+      // p progresses 0 -> 1 over the duration of the swing (starts & ends in low-racket idle)
+      const idleArmX = -1.92;
+      const idleArmZ = 0.14;
+      const idleWristX = -0.15;
+
       if (shotType === 'smash') {
         const jumpY = p < 0.85 ? Math.sin((p / 0.85) * Math.PI) * 0.40 : 0;
         const landCrouch = p >= 0.80 ? Math.sin(((p - 0.80) / 0.20) * Math.PI) * 0.10 : 0;
         let armX, armZ, wristX, torsoY, torsoX, offArmX;
         if (p < 0.28) {
-          armX = smoothLerpSeg(p, 0, 0.28, -0.18, 1.05);
-          armZ = smoothLerpSeg(p, 0, 0.28, 0.05, 0.22) * sideSign;
-          wristX = smoothLerpSeg(p, 0, 0.28, -0.35, 0.15);
+          armX = smoothLerpSeg(p, 0, 0.28, idleArmX, 1.05);
+          armZ = smoothLerpSeg(p, 0, 0.28, idleArmZ, 0.22) * sideSign;
+          wristX = smoothLerpSeg(p, 0, 0.28, idleWristX, 0.15);
           torsoY = smoothLerpSeg(p, 0, 0.28, 0, -0.62) * sideSign;
           torsoX = smoothLerpSeg(p, 0, 0.28, 0.04, -0.18);
           offArmX = smoothLerpSeg(p, 0, 0.28, 0.12, -0.85);
@@ -3050,9 +3386,9 @@
           torsoX = smoothLerpSeg(p, 0.28, 0.56, -0.18, 0.24);
           offArmX = smoothLerpSeg(p, 0.28, 0.56, -0.85, 0.88);
         } else {
-          armX = smoothLerpSeg(p, 0.56, 1.0, -2.18, -0.22);
-          armZ = smoothLerpSeg(p, 0.56, 1.0, -0.38, 0.05) * sideSign;
-          wristX = smoothLerpSeg(p, 0.56, 1.0, -1.25, -0.35);
+          armX = smoothLerpSeg(p, 0.56, 1.0, -2.18, idleArmX);
+          armZ = smoothLerpSeg(p, 0.56, 1.0, -0.38, idleArmZ) * sideSign;
+          wristX = smoothLerpSeg(p, 0.56, 1.0, -1.25, idleWristX);
           torsoY = smoothLerpSeg(p, 0.56, 1.0, 0.55, 0) * sideSign;
           torsoX = smoothLerpSeg(p, 0.56, 1.0, 0.24, 0.04);
           offArmX = smoothLerpSeg(p, 0.56, 1.0, 0.88, 0.12);
@@ -3067,9 +3403,9 @@
         // High sweeping whip: opens shoulder, drives upward and finishes high forward
         let armX, armZ, wristX, torsoY, torsoX, offArmX;
         if (p < 0.30) {
-          armX = smoothLerpSeg(p, 0, 0.30, -0.18, 0.58);
-          armZ = smoothLerpSeg(p, 0, 0.30, 0.05, 0.32) * sideSign;
-          wristX = smoothLerpSeg(p, 0, 0.30, -0.35, -0.10);
+          armX = smoothLerpSeg(p, 0, 0.30, idleArmX, 0.58);
+          armZ = smoothLerpSeg(p, 0, 0.30, idleArmZ, 0.32) * sideSign;
+          wristX = smoothLerpSeg(p, 0, 0.30, idleWristX, -0.10);
           torsoY = smoothLerpSeg(p, 0, 0.30, 0, -0.45) * sideSign;
           torsoX = smoothLerpSeg(p, 0, 0.30, 0.04, -0.06);
           offArmX = smoothLerpSeg(p, 0, 0.30, 0.12, -0.45);
@@ -3081,9 +3417,9 @@
           torsoX = smoothLerpSeg(p, 0.30, 0.65, -0.06, -0.10);
           offArmX = smoothLerpSeg(p, 0.30, 0.65, -0.45, 0.45);
         } else {
-          armX = smoothLerpSeg(p, 0.65, 1.0, -1.05, -0.20);
-          armZ = smoothLerpSeg(p, 0.65, 1.0, -0.18, 0.05) * sideSign;
-          wristX = smoothLerpSeg(p, 0.65, 1.0, -0.68, -0.35);
+          armX = smoothLerpSeg(p, 0.65, 1.0, -1.05, idleArmX);
+          armZ = smoothLerpSeg(p, 0.65, 1.0, -0.18, idleArmZ) * sideSign;
+          wristX = smoothLerpSeg(p, 0.65, 1.0, -0.68, idleWristX);
           torsoY = smoothLerpSeg(p, 0.65, 1.0, 0.32, 0) * sideSign;
           torsoX = smoothLerpSeg(p, 0.65, 1.0, -0.10, 0.04);
           offArmX = smoothLerpSeg(p, 0.65, 1.0, 0.45, 0.12);
@@ -3100,8 +3436,8 @@
         const crouchEnv = Math.sin(p * Math.PI);
         let armX, wristX, wristZ, torsoX, offArmX;
         if (p < 0.32) {
-          armX = smoothLerpSeg(p, 0, 0.32, -0.25, isNet ? -1.48 : 0.22);
-          wristX = smoothLerpSeg(p, 0, 0.32, -0.35, isNet ? -0.55 : -0.20);
+          armX = smoothLerpSeg(p, 0, 0.32, idleArmX, isNet ? -1.48 : 0.22);
+          wristX = smoothLerpSeg(p, 0, 0.32, idleWristX, isNet ? -0.55 : -0.20);
           wristZ = smoothLerpSeg(p, 0, 0.32, 0, 0.15) * sideSign;
           torsoX = smoothLerpSeg(p, 0, 0.32, 0.05, isNet ? 0.26 : 0.12);
           offArmX = smoothLerpSeg(p, 0, 0.32, 0.12, 0.65);
@@ -3112,15 +3448,15 @@
           torsoX = isNet ? 0.26 : 0.16;
           offArmX = 0.72;
         } else {
-          armX = smoothLerpSeg(p, 0.68, 1.0, isNet ? -1.16 : -1.24, -0.22);
-          wristX = smoothLerpSeg(p, 0.68, 1.0, isNet ? -0.22 : -0.62, -0.35);
+          armX = smoothLerpSeg(p, 0.68, 1.0, isNet ? -1.16 : -1.24, idleArmX);
+          wristX = smoothLerpSeg(p, 0.68, 1.0, isNet ? -0.22 : -0.62, idleWristX);
           wristZ = smoothLerpSeg(p, 0.68, 1.0, isNet ? -0.20 : -0.45, 0) * sideSign;
           torsoX = smoothLerpSeg(p, 0.68, 1.0, isNet ? 0.26 : 0.16, 0.04);
           offArmX = smoothLerpSeg(p, 0.68, 1.0, 0.72, 0.12);
         }
         return {
           armX,
-          armZ: (isNet ? 0.08 : 0.14) * sideSign,
+          armZ: (isNet ? 0.08 : idleArmZ) * sideSign,
           wristX,
           wristZ,
           torsoY: (isNet ? 0.18 : 0.22) * crouchEnv * sideSign,
@@ -3136,9 +3472,9 @@
       // Drive: fast horizontal side-arm snap
       const curve = Math.sin(p * Math.PI);
       return {
-        armX: -1.15 * curve - 0.22 * (1 - curve),
-        armZ: (0.85 - 1.15 * p) * sideSign * curve,
-        wristX: -0.35 - 0.55 * curve,
+        armX: idleArmX + 0.77 * curve,
+        armZ: (idleArmZ + (0.75 - 1.15 * p) * curve) * sideSign,
+        wristX: idleWristX - 0.65 * curve,
         wristZ: -0.35 * sideSign * curve,
         torsoY: (-0.40 + 0.85 * p) * sideSign * curve,
         torsoX: 0.12,
@@ -3150,7 +3486,7 @@
       };
     }
 
-    function animatePlayerRig(rig, posNorm, velNorm, speedNorm, stridePhase, swingTimer, isSplitStep, splitProgress, shotType, isOpponent, nowSec) {
+    function animatePlayerRig(rig, posNorm, velNorm, speedNorm, stridePhase, swingTimer, isSplitStep, splitProgress, shotType, isOpponent, nowSec, interceptBlend) {
       const worldPos = normToWorld(posNorm);
       rig.root.position.set(worldPos.x, 0, worldPos.z);
       rig.root.rotation.y = isOpponent ? Math.PI : 0;
@@ -3216,7 +3552,7 @@
         rig.rightKnee.rotation.x = baseStanceKnee;
       }
 
-      // Shot-specific Swing Pose vs Footwork Arm Pump vs Ready Stance
+      // Shot-specific Swing Pose vs Footwork Arm Pump vs Intercept Reach vs Low-Racket Idle
       if (swingPose) {
         rig.armPivot.rotation.x = swingPose.armX;
         rig.armPivot.rotation.z = swingPose.armZ;
@@ -3225,22 +3561,27 @@
         rig.upperBody.rotation.y = swingPose.torsoY;
         rig.offArmPivot.rotation.x = swingPose.offArmX;
         rig.offArmPivot.rotation.z = swingPose.offArmZ;
-      } else if (isMoving) {
-        rig.armPivot.rotation.x = -0.22 - leftPhase * 0.32 * moveIntensity;
-        rig.armPivot.rotation.z = 0.08 * moveIntensity;
-        rig.racketGroup.rotation.x = -0.35;
-        rig.racketGroup.rotation.z = 0;
-        rig.upperBody.rotation.y = -leftPhase * 0.10 * moveIntensity;
-        rig.offArmPivot.rotation.x = 0.15 + leftPhase * 0.36 * moveIntensity;
-        rig.offArmPivot.rotation.z = -0.14 * moveIntensity;
       } else {
-        rig.armPivot.rotation.x = isSplitStep ? -0.35 : -0.18;
-        rig.armPivot.rotation.z = 0.05;
-        rig.racketGroup.rotation.x = -0.35;
+        const baseArmX = isMoving ? (-1.68 - leftPhase * 0.24 * moveIntensity) : (isSplitStep ? -1.68 : -1.92);
+        const baseArmZ = 0.14 * rig.handSign;
+        const baseWristX = isMoving ? -0.20 : -0.15;
+
+        // When receiving an incoming shuttle, raise/extend racket head to meet the shuttle height
+        const targetInterceptArmX = shotType === 'clear'
+          ? -0.25
+          : (shotType === 'drive' ? -1.05 : -1.28);
+        const targetInterceptWristX = shotType === 'clear' ? -0.35 : -0.25;
+        const b = interceptBlend || 0;
+
+        rig.armPivot.rotation.x = baseArmX + (targetInterceptArmX - baseArmX) * b;
+        rig.armPivot.rotation.z = baseArmZ * (1 - b * 0.6);
+        rig.racketGroup.rotation.x = baseWristX + (targetInterceptWristX - baseWristX) * b;
         rig.racketGroup.rotation.z = 0;
-        rig.upperBody.rotation.y = 0;
-        rig.offArmPivot.rotation.x = isSplitStep ? 0.25 : 0.12;
-        rig.offArmPivot.rotation.z = -0.10;
+        rig.upperBody.rotation.y = isMoving ? -leftPhase * 0.10 * moveIntensity * (1 - b) : 0;
+        rig.offArmPivot.rotation.x = isMoving
+          ? (0.15 + leftPhase * 0.36 * moveIntensity)
+          : (isSplitStep ? 0.22 : 0.10);
+        rig.offArmPivot.rotation.z = (isMoving ? -0.14 * moveIntensity : -0.10 * rig.handSign);
       }
     }
 
@@ -3257,6 +3598,22 @@
       const nowSec = performance.now() * 0.001;
       const shotType = step ? step.type : 'clear';
 
+      // Receiver raises/extends racket face to meet incoming shuttle near arrival (t > 0.70)
+      let receiverInterceptBlend = 0;
+      if (step && state.phase === 'flight') {
+        const flightDur = meta.baseDur / state.playbackSpeed;
+        const t = Math.min(1, state.phaseElapsed / Math.max(0.05, flightDur));
+        if (t > 0.68) {
+          const u = (t - 0.68) / 0.32;
+          receiverInterceptBlend = u * u * (3 - 2 * u);
+        }
+      } else if (isRecovering) {
+        receiverInterceptBlend = Math.max(0, 1 - splitProgress * 1.4);
+      }
+
+      const oppIntercept = (step && step.hitter === 'you') ? receiverInterceptBlend : 0;
+      const youIntercept = (step && step.hitter === 'opp') ? receiverInterceptBlend : 0;
+
       // Update Opponent 3D Rig
       if (oppRig && state.opponent) {
         oppRig.setHand(state.opponent.hand);
@@ -3271,7 +3628,8 @@
           splitProgress,
           shotType,
           true,
-          nowSec
+          nowSec,
+          oppIntercept
         );
       }
 
@@ -3288,7 +3646,8 @@
           splitProgress,
           shotType,
           false,
-          nowSec
+          nowSec,
+          youIntercept
         );
       }
 
@@ -3350,9 +3709,10 @@
         shuttleShadowMesh.material.opacity = Math.max(0.18, 0.55 - state.shuttlePos.z * 0.32);
       }
 
-      // Update 3D Trajectory Ribbon Line
+      // Update 3D Trajectory Core Line, Glowing Tapered Ribbon & Hawk-Eye Arc
+      const trailColor = new THREE.Color(meta.color);
       if (shuttleTrailLine && shuttleTrailGeo) {
-        shuttleTrailLine.material.color.set(meta.color);
+        shuttleTrailLine.material.color.copy(trailColor).lerp(new THREE.Color(0xffffff), 0.45);
         const posArr = shuttleTrailGeo.attributes.position.array;
         const count = state.shuttleTrail.length;
         if (count > 1) {
@@ -3370,15 +3730,114 @@
         }
       }
 
-      // Update Landing Target Ripple Ring
+      if (shuttleRibbonMesh && shuttleRibbonGeo) {
+        const count = state.shuttleTrail.length;
+        if (count > 1) {
+          const ribPos = shuttleRibbonGeo.attributes.position.array;
+          const ribCol = shuttleRibbonGeo.attributes.color.array;
+          const maxHalfW = shotType === 'smash' ? 0.11 : (shotType === 'drive' ? 0.085 : 0.068);
+          const worldPts = [];
+          for (let i = 0; i < count; i++) {
+            const pt = state.shuttleTrail[i];
+            const w = normToWorld(pt);
+            worldPts.push(new THREE.Vector3(w.x, 0.25 + pt.z * 3.85, w.z));
+          }
+
+          const tangent = new THREE.Vector3();
+          const toCam = new THREE.Vector3();
+          const side = new THREE.Vector3();
+
+          for (let i = 0; i < count; i++) {
+            const frac = i / Math.max(1, count - 1);
+            const curr = worldPts[i];
+            const prev = worldPts[Math.max(0, i - 1)];
+            const next = worldPts[Math.min(count - 1, i + 1)];
+            tangent.subVectors(next, prev);
+            if (tangent.lengthSq() < 1e-6) tangent.set(0, 0, 1);
+            tangent.normalize();
+
+            toCam.subVectors(camera.position, curr).normalize();
+            side.crossVectors(tangent, toCam);
+            if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+            side.normalize();
+
+            // Taper width smoothly from tail (0) to hot tip behind shuttlecock
+            const halfW = maxHalfW * Math.pow(frac, 1.35);
+            const v0 = i * 2;
+            const v1 = i * 2 + 1;
+
+            ribPos[v0 * 3] = curr.x - side.x * halfW;
+            ribPos[v0 * 3 + 1] = curr.y - side.y * halfW;
+            ribPos[v0 * 3 + 2] = curr.z - side.z * halfW;
+
+            ribPos[v1 * 3] = curr.x + side.x * halfW;
+            ribPos[v1 * 3 + 1] = curr.y + side.y * halfW;
+            ribPos[v1 * 3 + 2] = curr.z + side.z * halfW;
+
+            // Fade intensity from black (transparent in additive) to shot color + white-hot tip
+            const fade = Math.pow(frac, 1.8);
+            const hot = Math.max(0, (frac - 0.72) / 0.28) * 0.55;
+            const r = Math.min(1, trailColor.r * fade + hot);
+            const g = Math.min(1, trailColor.g * fade + hot);
+            const b = Math.min(1, trailColor.b * fade + hot);
+
+            ribCol[v0 * 3] = r; ribCol[v0 * 3 + 1] = g; ribCol[v0 * 3 + 2] = b;
+            ribCol[v1 * 3] = r; ribCol[v1 * 3 + 1] = g; ribCol[v1 * 3 + 2] = b;
+          }
+
+          shuttleRibbonGeo.setDrawRange(0, (count - 1) * 6);
+          shuttleRibbonGeo.attributes.position.needsUpdate = true;
+          shuttleRibbonGeo.attributes.color.needsUpdate = true;
+          shuttleRibbonMesh.visible = true;
+        } else {
+          shuttleRibbonMesh.visible = false;
+        }
+      }
+
+      if (shuttlePreviewLine && shuttlePreviewGeo && step) {
+        const fromPt = COURT_POINTS[step.from];
+        const toPt = COURT_POINTS[step.to];
+        const pArr = shuttlePreviewGeo.attributes.position.array;
+        for (let i = 0; i <= 32; i++) {
+          const u = i / 32;
+          const nx = fromPt.x + (toPt.x - fromPt.x) * u;
+          const ny = fromPt.y + (toPt.y - fromPt.y) * u;
+          const wPt = normToWorld({ x: nx, y: ny });
+          pArr[i * 3] = wPt.x;
+          pArr[i * 3 + 1] = computeShuttleHeightMeters(fromPt, toPt, step, u);
+          pArr[i * 3 + 2] = wPt.z;
+        }
+        shuttlePreviewGeo.attributes.position.needsUpdate = true;
+        shuttlePreviewLine.computeLineDistances();
+        shuttlePreviewLine.material.color.copy(trailColor);
+        shuttlePreviewLine.material.opacity = state.phase === 'flight' ? 0.36 : 0.16;
+      }
+
+      if (shuttleGroundLine && shuttleGroundGeo && step) {
+        const fromW = normToWorld(COURT_POINTS[step.from]);
+        const shW = normToWorld(state.shuttlePos);
+        const gArr = shuttleGroundGeo.attributes.position.array;
+        gArr[0] = fromW.x; gArr[1] = 0.026; gArr[2] = fromW.z;
+        gArr[3] = shW.x; gArr[4] = 0.026; gArr[5] = shW.z;
+        shuttleGroundGeo.attributes.position.needsUpdate = true;
+        shuttleGroundLine.material.color.copy(trailColor);
+      }
+
+      // Update Landing Target Ripple Ring & Center Marker Dot
       if (landingRingMesh) {
         const ripW = normToWorld(state.landingRipple);
         landingRingMesh.position.set(ripW.x, 0.025, ripW.z);
         landingRingMesh.material.color.set(state.landingRipple.color);
         const p = state.landingRipple.progress;
-        const sc = 0.6 + p * 1.4;
+        const sc = 0.6 + p * 1.45;
         landingRingMesh.scale.set(sc, sc, 1);
         landingRingMesh.material.opacity = Math.max(0, (1 - p) * 0.85);
+
+        if (landingCenterDot) {
+          landingCenterDot.position.set(ripW.x, 0.026, ripW.z);
+          landingCenterDot.material.color.set(state.landingRipple.color);
+          landingCenterDot.material.opacity = state.phase === 'flight' ? 0.85 : 0.35;
+        }
       }
 
       renderer.render(scene, camera);
