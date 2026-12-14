@@ -857,14 +857,18 @@
       youPos: { x: 0.50, y: 0.74 },
       youStartPos: { x: 0.50, y: 0.74 },
       youTarget: { x: 0.50, y: 0.74 },
+      youVel: { x: 0, y: 0 },
       youSpeedNorm: 0,
+      youStridePhase: 0,
       youActionTag: 'Sẵn sàng',
       youTrail: [],
 
       oppPos: { x: 0.50, y: 0.25 },
       oppStartPos: { x: 0.50, y: 0.25 },
       oppTarget: { x: 0.50, y: 0.25 },
+      oppVel: { x: 0, y: 0 },
       oppSpeedNorm: 0,
+      oppStridePhase: 0,
       oppActionTag: 'Sẵn sàng',
       oppTrail: [],
 
@@ -885,85 +889,37 @@
     };
 
     // =========================================================================
-    // 3. WEB AUDIO API SYNTHESIZER (NO EXTERNAL AUDIO URLS)
+    // 3. SHOT AUDIO ASSET & WEB AUDIO OUTCOME CHIME
     // =========================================================================
     let audioCtx = null;
+    const shotAudio = new Audio('badminton-hit.mp3');
+    shotAudio.preload = 'auto';
+    shotAudio.volume = 0.8;
+    let shotAudioStopTimer = null;
+    shotAudio.addEventListener('error', () => {
+      console.error('Không tải được âm thanh đánh cầu: badminton-hit.mp3');
+    });
 
-    function playShotSound(type) {
+    function playShotSound() {
       if (!state.audioEnabled) return;
-      try {
-        if (!audioCtx) {
-          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          audioCtx = new AudioContextClass();
-        }
-        if (audioCtx.state === 'suspended') {
-          audioCtx.resume();
-        }
-
-        const now = audioCtx.currentTime;
-        const noiseBuffer = audioCtx.createBuffer(1, Math.ceil(audioCtx.sampleRate * 0.35), audioCtx.sampleRate);
-        const noiseData = noiseBuffer.getChannelData(0);
-        for (let i = 0; i < noiseData.length; i++) {
-          noiseData[i] = (Math.random() * 2 - 1) * (1 - i / noiseData.length);
-        }
-
-        const createNoise = (duration, filterType, frequency, volume) => {
-          const noise = audioCtx.createBufferSource();
-          const filter = audioCtx.createBiquadFilter();
-          const gain = audioCtx.createGain();
-          noise.buffer = noiseBuffer;
-          filter.type = filterType;
-          filter.frequency.setValueAtTime(frequency, now);
-          gain.gain.setValueAtTime(volume, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-          noise.connect(filter);
-          filter.connect(gain);
-          gain.connect(audioCtx.destination);
-          noise.start(now);
-          noise.stop(now + duration);
-        };
-
-        const createTone = (duration, oscillatorType, startFrequency, endFrequency, volume) => {
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = oscillatorType;
-          osc.frequency.setValueAtTime(startFrequency, now);
-          osc.frequency.exponentialRampToValueAtTime(endFrequency, now + duration);
-          gain.gain.setValueAtTime(volume, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc.start(now);
-          osc.stop(now + duration);
-        };
-
-        if (type === 'smash') {
-          // Nhanh, mạnh: tiếng dây vợt chạm cầu kèm tiếng gió tạt.
-          createNoise(0.10, 'bandpass', 1450, 0.20);
-          createTone(0.16, 'sawtooth', 460, 72, 0.22);
-          createTone(0.08, 'square', 180, 90, 0.10);
-        } else if (type === 'clear') {
-          // Phông cao: tiếng chạm nhẹ rồi một tiếng gió dài và mềm.
-          createNoise(0.28, 'bandpass', 760, 0.10);
-          createTone(0.13, 'triangle', 290, 170, 0.11);
-          createTone(0.22, 'sine', 155, 105, 0.05);
-        } else if (type === 'drop') {
-          // Bỏ nhỏ: bật nhẹ, ngắn, có độ "snap" sát lưới.
-          createNoise(0.055, 'highpass', 2100, 0.10);
-          createTone(0.075, 'sine', 520, 210, 0.13);
-        } else if (type === 'net') {
-          // Gài lưới: âm đập cực nhẹ và gần.
-          createNoise(0.045, 'highpass', 1800, 0.07);
-          createTone(0.06, 'sine', 390, 220, 0.08);
-        } else if (type === 'drive') {
-          createNoise(0.07, 'bandpass', 1250, 0.11);
-          createTone(0.10, 'triangle', 390, 150, 0.13);
-        } else {
-          createTone(0.08, 'sine', 280, 140, 0.10);
-        }
-      } catch (err) {
-        // Ignore audio autoplay block until user clicks
+      if (shotAudioStopTimer !== null) {
+        clearTimeout(shotAudioStopTimer);
       }
+      shotAudio.pause();
+      shotAudio.currentTime = 0;
+      const playback = shotAudio.play();
+      if (playback && typeof playback.catch === 'function') {
+        playback.catch((err) => {
+          if (err.name !== 'NotAllowedError' && err.name !== 'AbortError') {
+            console.error('Không phát được âm thanh đánh cầu.', err);
+          }
+        });
+      }
+      shotAudioStopTimer = window.setTimeout(() => {
+        shotAudio.pause();
+        shotAudio.currentTime = 0;
+        shotAudioStopTimer = null;
+      }, 700);
     }
 
     function playOutcomeChime(isWin) {
@@ -1408,6 +1364,8 @@
       state.phase = 'flight';
       state.phaseElapsed = 0;
       state.shuttleTrail = [];
+      state.youVel = { x: 0, y: 0 };
+      state.oppVel = { x: 0, y: 0 };
       state.youSpeedNorm = 0;
       state.oppSpeedNorm = 0;
 
@@ -1445,7 +1403,7 @@
 
       const startH = computeShuttleHeightMeters(fromPt, toPt, step, 0);
       state.shuttlePos = { x: fromPt.x, y: fromPt.y, z: (startH - 0.25) / 3.85 };
-      playShotSound(step.type);
+      playShotSound();
       updateLiveCalloutUI(step, false);
       renderCompactShotFeed();
     }
@@ -1992,6 +1950,14 @@
 
     function toggleAudio() {
       state.audioEnabled = !state.audioEnabled;
+      if (!state.audioEnabled) {
+        if (shotAudioStopTimer !== null) {
+          clearTimeout(shotAudioStopTimer);
+          shotAudioStopTimer = null;
+        }
+        shotAudio.pause();
+        shotAudio.currentTime = 0;
+      }
       const btn = document.getElementById('btn-toggle-audio');
       btn.textContent = state.audioEnabled ? '🔊 Âm: Bật' : '🔇 Âm: Tắt';
     }
@@ -2389,25 +2355,34 @@
         thigh.castShadow = true;
         hipPivot.add(thigh);
 
+        // Articulated Knee Pivot -> Calf + Athletic Shoe + Sole
+        const kneePivot = new THREE.Group();
+        kneePivot.position.set(0, -0.28, 0);
+        hipPivot.add(kneePivot);
+
         const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.055, 0.28, 12), skinMat);
-        calf.position.y = -0.42;
+        calf.position.y = -0.14;
         calf.castShadow = true;
-        hipPivot.add(calf);
+        kneePivot.add(calf);
 
         const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.24), shoeMat);
-        shoe.position.set(0, -0.58, -0.04);
+        shoe.position.set(0, -0.30, -0.04);
         shoe.castShadow = true;
-        hipPivot.add(shoe);
+        kneePivot.add(shoe);
 
         const sole = new THREE.Mesh(new THREE.BoxGeometry(0.136, 0.025, 0.25), soleMat);
-        sole.position.set(0, -0.62, -0.04);
-        hipPivot.add(sole);
+        sole.position.set(0, -0.34, -0.04);
+        kneePivot.add(sole);
 
-        return hipPivot;
+        return { hipPivot, kneePivot };
       }
 
-      const leftLeg = createLeg(-0.14);
-      const rightLeg = createLeg(0.14);
+      const leftLegObj = createLeg(-0.14);
+      const rightLegObj = createLeg(0.14);
+      const leftLeg = leftLegObj.hipPivot;
+      const rightLeg = rightLegObj.hipPivot;
+      const leftKnee = leftLegObj.kneePivot;
+      const rightKnee = rightLegObj.kneePivot;
       body.add(leftLeg, rightLeg);
 
       // Upper Body Group (rotates for torso twist during swings)
@@ -2518,11 +2493,17 @@
         upperBody,
         leftLeg,
         rightLeg,
+        leftKnee,
+        rightKnee,
         armPivot,
         offArmPivot,
+        racketGroup,
         ring,
+        handSign: sideSign,
+        animState: { yaw: 0, roll: 0, pitch: 0.03, crouch: 0 },
         setHand(newHand) {
           const s = newHand === 'right' ? 1 : -1;
+          this.handSign = s;
           armPivot.position.x = s * 0.28;
           offArmPivot.position.x = -s * 0.28;
         }
@@ -2901,6 +2882,8 @@
       }
 
       if (state.isPaused) {
+        state.youVel = { x: 0, y: 0 };
+        state.oppVel = { x: 0, y: 0 };
         state.youSpeedNorm = 0;
         state.oppSpeedNorm = 0;
         return;
@@ -2913,9 +2896,10 @@
       const fromPt = COURT_POINTS[step.from];
       const toPt = COURT_POINTS[step.to];
 
-      // Decay swing timers & expand landing ripple
-      state.youSwingTimer = Math.max(0, state.youSwingTimer - dt * 3.2);
-      state.oppSwingTimer = Math.max(0, state.oppSwingTimer - dt * 3.2);
+      // Decay swing timers (paced with playbackSpeed so swings stay clearly visible) & expand landing ripple
+      const swingDecay = dt * 2.35 * state.playbackSpeed;
+      state.youSwingTimer = Math.max(0, state.youSwingTimer - swingDecay);
+      state.oppSwingTimer = Math.max(0, state.oppSwingTimer - swingDecay);
       state.landingRipple.progress = Math.min(1, state.landingRipple.progress + dt * 1.1);
 
       const prevYouX = state.youPos.x;
@@ -3004,8 +2988,18 @@
       }
 
       const safeDt = Math.max(dt, 0.001);
-      state.youSpeedNorm = Math.hypot(state.youPos.x - prevYouX, state.youPos.y - prevYouY) / safeDt;
-      state.oppSpeedNorm = Math.hypot(state.oppPos.x - prevOppX, state.oppPos.y - prevOppY) / safeDt;
+      state.youVel = {
+        x: (state.youPos.x - prevYouX) / safeDt,
+        y: (state.youPos.y - prevYouY) / safeDt
+      };
+      state.oppVel = {
+        x: (state.oppPos.x - prevOppX) / safeDt,
+        y: (state.oppPos.y - prevOppY) / safeDt
+      };
+      state.youSpeedNorm = Math.hypot(state.youVel.x, state.youVel.y);
+      state.oppSpeedNorm = Math.hypot(state.oppVel.x, state.oppVel.y);
+      state.youStridePhase += state.youSpeedNorm * dt * 26;
+      state.oppStridePhase += state.oppSpeedNorm * dt * 26;
     }
 
     function updateRecoveryLine3D(lineObj, ringObj, posNorm, targetNorm, visible) {
@@ -3029,44 +3023,224 @@
       }
     }
 
-    function animatePlayerRig(rig, posNorm, speedNorm, swingTimer, isSplitStep, splitProgress, shotType, isOpponent, nowSec) {
+    function smoothLerpSeg(p, a, b, valA, valB) {
+      const u = Math.max(0, Math.min(1, (p - a) / Math.max(0.001, b - a)));
+      const ease = u * u * (3 - 2 * u);
+      return valA + (valB - valA) * ease;
+    }
+
+    function computeSwingPose(shotType, p, sideSign) {
+      // p progresses 0 -> 1 over the duration of the swing
+      if (shotType === 'smash') {
+        const jumpY = p < 0.85 ? Math.sin((p / 0.85) * Math.PI) * 0.40 : 0;
+        const landCrouch = p >= 0.80 ? Math.sin(((p - 0.80) / 0.20) * Math.PI) * 0.10 : 0;
+        let armX, armZ, wristX, torsoY, torsoX, offArmX;
+        if (p < 0.28) {
+          armX = smoothLerpSeg(p, 0, 0.28, -0.18, 1.05);
+          armZ = smoothLerpSeg(p, 0, 0.28, 0.05, 0.22) * sideSign;
+          wristX = smoothLerpSeg(p, 0, 0.28, -0.35, 0.15);
+          torsoY = smoothLerpSeg(p, 0, 0.28, 0, -0.62) * sideSign;
+          torsoX = smoothLerpSeg(p, 0, 0.28, 0.04, -0.18);
+          offArmX = smoothLerpSeg(p, 0, 0.28, 0.12, -0.85);
+        } else if (p < 0.56) {
+          armX = smoothLerpSeg(p, 0.28, 0.56, 1.05, -2.18);
+          armZ = smoothLerpSeg(p, 0.28, 0.56, 0.22, -0.38) * sideSign;
+          wristX = smoothLerpSeg(p, 0.28, 0.56, 0.15, -1.25);
+          torsoY = smoothLerpSeg(p, 0.28, 0.56, -0.62, 0.55) * sideSign;
+          torsoX = smoothLerpSeg(p, 0.28, 0.56, -0.18, 0.24);
+          offArmX = smoothLerpSeg(p, 0.28, 0.56, -0.85, 0.88);
+        } else {
+          armX = smoothLerpSeg(p, 0.56, 1.0, -2.18, -0.22);
+          armZ = smoothLerpSeg(p, 0.56, 1.0, -0.38, 0.05) * sideSign;
+          wristX = smoothLerpSeg(p, 0.56, 1.0, -1.25, -0.35);
+          torsoY = smoothLerpSeg(p, 0.56, 1.0, 0.55, 0) * sideSign;
+          torsoX = smoothLerpSeg(p, 0.56, 1.0, 0.24, 0.04);
+          offArmX = smoothLerpSeg(p, 0.56, 1.0, 0.88, 0.12);
+        }
+        return {
+          armX, armZ, wristX, wristZ: 0, torsoY, torsoX,
+          offArmX, offArmZ: -0.25 * sideSign, jumpY, crouchY: landCrouch, lungeKnee: p < 0.82 ? -0.52 : -0.35
+        };
+      }
+
+      if (shotType === 'clear') {
+        // High sweeping whip: opens shoulder, drives upward and finishes high forward
+        let armX, armZ, wristX, torsoY, torsoX, offArmX;
+        if (p < 0.30) {
+          armX = smoothLerpSeg(p, 0, 0.30, -0.18, 0.58);
+          armZ = smoothLerpSeg(p, 0, 0.30, 0.05, 0.32) * sideSign;
+          wristX = smoothLerpSeg(p, 0, 0.30, -0.35, -0.10);
+          torsoY = smoothLerpSeg(p, 0, 0.30, 0, -0.45) * sideSign;
+          torsoX = smoothLerpSeg(p, 0, 0.30, 0.04, -0.06);
+          offArmX = smoothLerpSeg(p, 0, 0.30, 0.12, -0.45);
+        } else if (p < 0.65) {
+          armX = smoothLerpSeg(p, 0.30, 0.65, 0.58, -1.05);
+          armZ = smoothLerpSeg(p, 0.30, 0.65, 0.32, -0.18) * sideSign;
+          wristX = smoothLerpSeg(p, 0.30, 0.65, -0.10, -0.68);
+          torsoY = smoothLerpSeg(p, 0.30, 0.65, -0.45, 0.32) * sideSign;
+          torsoX = smoothLerpSeg(p, 0.30, 0.65, -0.06, -0.10);
+          offArmX = smoothLerpSeg(p, 0.30, 0.65, -0.45, 0.45);
+        } else {
+          armX = smoothLerpSeg(p, 0.65, 1.0, -1.05, -0.20);
+          armZ = smoothLerpSeg(p, 0.65, 1.0, -0.18, 0.05) * sideSign;
+          wristX = smoothLerpSeg(p, 0.65, 1.0, -0.68, -0.35);
+          torsoY = smoothLerpSeg(p, 0.65, 1.0, 0.32, 0) * sideSign;
+          torsoX = smoothLerpSeg(p, 0.65, 1.0, -0.10, 0.04);
+          offArmX = smoothLerpSeg(p, 0.65, 1.0, 0.45, 0.12);
+        }
+        return {
+          armX, armZ, wristX, wristZ: 0, torsoY, torsoX,
+          offArmX, offArmZ: -0.18 * sideSign, jumpY: 0, crouchY: 0.02, lungeKnee: -0.24
+        };
+      }
+
+      if (shotType === 'drop' || shotType === 'net') {
+        // Delicate net/drop lunge: low crouch, arm extended forward, subtle wrist slice/lift
+        const isNet = shotType === 'net';
+        const crouchEnv = Math.sin(p * Math.PI);
+        let armX, wristX, wristZ, torsoX, offArmX;
+        if (p < 0.32) {
+          armX = smoothLerpSeg(p, 0, 0.32, -0.25, isNet ? -1.48 : 0.22);
+          wristX = smoothLerpSeg(p, 0, 0.32, -0.35, isNet ? -0.55 : -0.20);
+          wristZ = smoothLerpSeg(p, 0, 0.32, 0, 0.15) * sideSign;
+          torsoX = smoothLerpSeg(p, 0, 0.32, 0.05, isNet ? 0.26 : 0.12);
+          offArmX = smoothLerpSeg(p, 0, 0.32, 0.12, 0.65);
+        } else if (p < 0.68) {
+          armX = smoothLerpSeg(p, 0.32, 0.68, isNet ? -1.48 : 0.22, isNet ? -1.16 : -1.24);
+          wristX = smoothLerpSeg(p, 0.32, 0.68, isNet ? -0.55 : -0.20, isNet ? -0.22 : -0.62);
+          wristZ = smoothLerpSeg(p, 0.32, 0.68, 0.15, isNet ? -0.20 : -0.45) * sideSign;
+          torsoX = isNet ? 0.26 : 0.16;
+          offArmX = 0.72;
+        } else {
+          armX = smoothLerpSeg(p, 0.68, 1.0, isNet ? -1.16 : -1.24, -0.22);
+          wristX = smoothLerpSeg(p, 0.68, 1.0, isNet ? -0.22 : -0.62, -0.35);
+          wristZ = smoothLerpSeg(p, 0.68, 1.0, isNet ? -0.20 : -0.45, 0) * sideSign;
+          torsoX = smoothLerpSeg(p, 0.68, 1.0, isNet ? 0.26 : 0.16, 0.04);
+          offArmX = smoothLerpSeg(p, 0.68, 1.0, 0.72, 0.12);
+        }
+        return {
+          armX,
+          armZ: (isNet ? 0.08 : 0.14) * sideSign,
+          wristX,
+          wristZ,
+          torsoY: (isNet ? 0.18 : 0.22) * crouchEnv * sideSign,
+          torsoX,
+          offArmX,
+          offArmZ: -0.22 * sideSign,
+          jumpY: 0,
+          crouchY: crouchEnv * (isNet ? 0.14 : 0.08),
+          lungeKnee: -0.20 - crouchEnv * (isNet ? 0.45 : 0.25)
+        };
+      }
+
+      // Drive: fast horizontal side-arm snap
+      const curve = Math.sin(p * Math.PI);
+      return {
+        armX: -1.15 * curve - 0.22 * (1 - curve),
+        armZ: (0.85 - 1.15 * p) * sideSign * curve,
+        wristX: -0.35 - 0.55 * curve,
+        wristZ: -0.35 * sideSign * curve,
+        torsoY: (-0.40 + 0.85 * p) * sideSign * curve,
+        torsoX: 0.12,
+        offArmX: 0.38 * curve,
+        offArmZ: -0.20 * sideSign,
+        jumpY: 0,
+        crouchY: 0.05 * curve,
+        lungeKnee: -0.32
+      };
+    }
+
+    function animatePlayerRig(rig, posNorm, velNorm, speedNorm, stridePhase, swingTimer, isSplitStep, splitProgress, shotType, isOpponent, nowSec) {
       const worldPos = normToWorld(posNorm);
       rig.root.position.set(worldPos.x, 0, worldPos.z);
       rig.root.rotation.y = isOpponent ? Math.PI : 0;
 
-      // Actual movement velocity drives footwork stride & forward sprint lean
+      // Convert world velocity into player-local axes (forward toward net, lateral right)
+      const localVx = isOpponent ? -velNorm.x : velNorm.x;
+      const localFwd = isOpponent ? velNorm.y : -velNorm.y;
+
       const isMoving = speedNorm > 0.04;
       const moveIntensity = Math.min(1, speedNorm * 1.9);
+      const isSwinging = swingTimer > 0;
+      const swingPose = isSwinging ? computeSwingPose(shotType, 1 - swingTimer, rig.handSign) : null;
 
-      const stridePhase = nowSec * 14;
-      const legSwing = isMoving ? Math.sin(stridePhase) * 0.55 * moveIntensity : 0;
-      rig.leftLeg.rotation.x = legSwing;
-      rig.rightLeg.rotation.x = -legSwing;
+      // Smoothly angle hips toward movement corner while keeping eyes on net
+      const targetYaw = isMoving ? Math.max(-0.58, Math.min(0.58, -localVx * 1.25)) : 0;
+      const targetRoll = isMoving ? Math.max(-0.14, Math.min(0.14, -localVx * 0.28)) : 0;
+      const targetPitch = swingPose
+        ? swingPose.torsoX
+        : (isMoving ? (localFwd >= -0.05 ? 0.16 * moveIntensity : 0.04) : (isSplitStep ? 0.10 : 0.04));
 
-      // Split-step hop + ready stance breathing bob + running bounce
-      const hop = isSplitStep ? Math.abs(Math.sin(splitProgress * Math.PI * 2)) * 0.16 : 0;
-      const runBob = isMoving ? Math.abs(Math.sin(stridePhase)) * 0.045 * moveIntensity : 0;
-      const idleBob = Math.sin(nowSec * 3.6 + (isOpponent ? 1.5 : 0)) * 0.015;
-      rig.body.position.y = hop + runBob + idleBob;
+      const damp = 0.18;
+      rig.animState.yaw += (targetYaw - rig.animState.yaw) * damp;
+      rig.animState.roll += (targetRoll - rig.animState.roll) * damp;
+      rig.animState.pitch += (targetPitch - rig.animState.pitch) * damp;
 
-      // Forward lean when sprinting or split-stepping
-      rig.body.rotation.x = isMoving ? 0.12 * moveIntensity : (isSplitStep ? 0.08 : 0.03);
+      // Split-step hop + ready stance knee crouch + running bounce + smash jump
+      const splitWave = isSplitStep ? Math.sin(splitProgress * Math.PI * 2) : 0;
+      const hop = isSplitStep ? Math.max(0, splitWave) * 0.15 : 0;
+      const splitCrouch = isSplitStep ? Math.max(0, -splitWave) * 0.08 + 0.03 : 0.02;
+      const runBob = isMoving ? Math.abs(Math.sin(stridePhase)) * 0.05 * moveIntensity : 0;
+      const idleBob = Math.sin(nowSec * 3.6 + (isOpponent ? 1.5 : 0)) * 0.012;
+      const swingJump = swingPose ? swingPose.jumpY : 0;
+      const swingCrouch = swingPose ? swingPose.crouchY : 0;
+      rig.body.position.y = hop + swingJump + runBob + idleBob - splitCrouch - swingCrouch;
 
-      // Multi-axis swing animation & torso rotation
-      if (swingTimer > 0) {
-        const swingCurve = Math.sin(swingTimer * Math.PI);
-        const isOverhead = shotType === 'smash' || shotType === 'clear';
-        rig.armPivot.rotation.x = isOverhead ? -swingCurve * 1.65 : -swingCurve * 1.15;
-        rig.armPivot.rotation.z = -swingCurve * 0.35;
-        rig.upperBody.rotation.y = swingCurve * 0.42;
-        rig.offArmPivot.rotation.x = swingCurve * 0.65;
-        rig.offArmPivot.rotation.z = swingCurve * 0.25;
+      rig.body.rotation.y = rig.animState.yaw;
+      rig.body.rotation.z = rig.animState.roll;
+      rig.body.rotation.x = rig.animState.pitch;
+
+      // Articulated Hip & Knee Footwork (natural backward knee flexion + split-step / lunge stance)
+      const leftPhase = Math.sin(stridePhase);
+      const rightPhase = -leftPhase;
+      const baseStanceHip = isSplitStep ? 0.22 : 0.08;
+      const baseStanceKnee = swingPose ? swingPose.lungeKnee : (isSplitStep ? -0.44 : -0.18);
+      const splitSpread = isSplitStep ? 0.11 : 0.04;
+
+      if (isMoving) {
+        rig.leftLeg.rotation.x = baseStanceHip * 0.4 + leftPhase * 0.58 * moveIntensity;
+        rig.rightLeg.rotation.x = baseStanceHip * 0.4 + rightPhase * 0.58 * moveIntensity;
+        rig.leftLeg.rotation.z = -0.05;
+        rig.rightLeg.rotation.z = 0.05;
+
+        // Knees bend backward (-) on swing recovery & impact
+        rig.leftKnee.rotation.x = -0.18 - Math.max(0, -leftPhase) * 0.62 * moveIntensity - Math.max(0, leftPhase) * 0.22 * moveIntensity;
+        rig.rightKnee.rotation.x = -0.18 - Math.max(0, -rightPhase) * 0.62 * moveIntensity - Math.max(0, rightPhase) * 0.22 * moveIntensity;
       } else {
-        rig.armPivot.rotation.x = isMoving ? -legSwing * 0.35 : -0.15;
-        rig.armPivot.rotation.z = 0;
+        const lungeHip = (swingPose && (shotType === 'net' || shotType === 'drop')) ? 0.24 : baseStanceHip;
+        rig.leftLeg.rotation.x = lungeHip;
+        rig.rightLeg.rotation.x = lungeHip;
+        rig.leftLeg.rotation.z = -splitSpread;
+        rig.rightLeg.rotation.z = splitSpread;
+        rig.leftKnee.rotation.x = baseStanceKnee;
+        rig.rightKnee.rotation.x = baseStanceKnee;
+      }
+
+      // Shot-specific Swing Pose vs Footwork Arm Pump vs Ready Stance
+      if (swingPose) {
+        rig.armPivot.rotation.x = swingPose.armX;
+        rig.armPivot.rotation.z = swingPose.armZ;
+        rig.racketGroup.rotation.x = swingPose.wristX;
+        rig.racketGroup.rotation.z = swingPose.wristZ;
+        rig.upperBody.rotation.y = swingPose.torsoY;
+        rig.offArmPivot.rotation.x = swingPose.offArmX;
+        rig.offArmPivot.rotation.z = swingPose.offArmZ;
+      } else if (isMoving) {
+        rig.armPivot.rotation.x = -0.22 - leftPhase * 0.32 * moveIntensity;
+        rig.armPivot.rotation.z = 0.08 * moveIntensity;
+        rig.racketGroup.rotation.x = -0.35;
+        rig.racketGroup.rotation.z = 0;
+        rig.upperBody.rotation.y = -leftPhase * 0.10 * moveIntensity;
+        rig.offArmPivot.rotation.x = 0.15 + leftPhase * 0.36 * moveIntensity;
+        rig.offArmPivot.rotation.z = -0.14 * moveIntensity;
+      } else {
+        rig.armPivot.rotation.x = isSplitStep ? -0.35 : -0.18;
+        rig.armPivot.rotation.z = 0.05;
+        rig.racketGroup.rotation.x = -0.35;
+        rig.racketGroup.rotation.z = 0;
         rig.upperBody.rotation.y = 0;
-        rig.offArmPivot.rotation.x = isMoving ? legSwing * 0.35 : 0.1;
-        rig.offArmPivot.rotation.z = 0;
+        rig.offArmPivot.rotation.x = isSplitStep ? 0.25 : 0.12;
+        rig.offArmPivot.rotation.z = -0.10;
       }
     }
 
@@ -3089,7 +3263,9 @@
         animatePlayerRig(
           oppRig,
           state.oppPos,
+          state.oppVel,
           state.oppSpeedNorm,
+          state.oppStridePhase,
           state.oppSwingTimer,
           isRecovering && step && step.hitter === 'opp',
           splitProgress,
@@ -3104,7 +3280,9 @@
         animatePlayerRig(
           youRig,
           state.youPos,
+          state.youVel,
           state.youSpeedNorm,
+          state.youStridePhase,
           state.youSwingTimer,
           isRecovering && step && step.hitter === 'you',
           splitProgress,
