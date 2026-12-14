@@ -3561,7 +3561,7 @@
       const idleWristX = -0.15;
 
       if (shotType === 'smash') {
-        const jumpY = p < 0.85 ? Math.sin((p / 0.85) * Math.PI) * 0.40 : 0;
+        const jumpY = p < 0.85 ? Math.sin((p / 0.85) * Math.PI) * 4.0 : 0;
         const landCrouch = p >= 0.80 ? Math.sin(((p - 0.80) / 0.20) * Math.PI) * 0.10 : 0;
         let armX, armZ, wristX, torsoY, torsoX, offArmX;
         if (p < 0.28) {
